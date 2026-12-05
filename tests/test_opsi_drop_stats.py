@@ -90,17 +90,18 @@ class TestDropRecordSwitch(unittest.TestCase):
         drop = stats.new(genre='opsi_abyssal', method='upload')
         self.assertFalse(drop.save)
         self.assertTrue(drop.local)
+        self.assertFalse(drop.upload)
 
         drop = stats.new(genre='opsi_abyssal', method='save_and_upload')
         self.assertTrue(drop.save)
         self.assertTrue(drop.local)
 
-    def test_do_not_save_keeps_local_statistics(self):
+    def test_do_not_disables_drop_capture_and_local_analysis(self):
         drop = AzurStats(make_config('OpsiStronghold')).new(
             genre='opsi_stronghold', method='do_not')
         self.assertFalse(drop.save)
-        self.assertTrue(drop.local)
-        self.assertTrue(bool(drop))
+        self.assertFalse(drop.local)
+        self.assertFalse(bool(drop))
 
     def test_corrosion_one_never_parses(self):
         """侵蚀1在任何档位都不入库；「保存」仍按原样落盘截图。"""
@@ -121,8 +122,8 @@ class TestDropRecordSwitch(unittest.TestCase):
         self.assertFalse(drop.local)
 
         drop = stats.new(genre='research', method='do_not')
-        self.assertTrue(drop.analyze)
-        self.assertTrue(bool(drop))
+        self.assertFalse(drop.analyze)
+        self.assertFalse(bool(drop))
 
 
 class TestShowScope(unittest.TestCase):

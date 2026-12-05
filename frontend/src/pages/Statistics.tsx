@@ -6,11 +6,12 @@
  * use-statistics-edit / card-model / card-render / toolbar。
  */
 import {Button} from '../components/ui/button'
-import {Fragment, lazy, Suspense, useEffect, useState} from 'react'
+import {Fragment, lazy, Suspense, useEffect, useLayoutEffect, useRef, useState} from 'react'
 import { useParams, useSearchParams } from 'react-router-dom'
 import { useApp, useConnection } from '../app/context'
 import {usesLegacyLayout} from '../app/theme'
-import { ActionGroup, ErrorBox, Loading } from '../components/ui'
+import { ActionGroup, Loading, PageTitle } from '../components/ui'
+import { LoadBoundary } from '../components/ui/load-boundary'
 import { applySlots, isPageEnabled, movePageBeside, orderCards, orderPages, pageNeedsSeries, setPageEnabled } from '../app/statisticsLayout'
 import type { UiKey } from '../i18n'
 import { CategorySection } from '../components/CategorySection'
@@ -34,11 +35,24 @@ const StatisticsChart = lazy(() => import('../components/StatisticsChart').then(
  */
 function ModernStatistics() {
   const {ui, notify} = useApp()
+  const toolbarRef = useRef<HTMLDivElement>(null)
+  const [compactCategories, setCompactCategories] = useState(false)
+  useLayoutEffect(() => {
+    const row = toolbarRef.current
+    const tabs = row?.querySelector<HTMLElement>("[data-slot='tabs-list']")
+    if (!row || !tabs) return
+    const measure = () => setCompactCategories(tabs.scrollWidth > row.clientWidth)
+    const observer = new ResizeObserver(measure)
+    observer.observe(row)
+    observer.observe(tabs)
+    measure()
+    return () => observer.disconnect()
+  }, [])
   const {instance = ''} = useParams()
   const [searchParams, setSearchParams] = useSearchParams()
   const management = searchParams.get('view') === 'management'
   const {category, days, month, period, researchSeries, lootTask, zeroBase, setCategory, setDays, setMonth, setPeriod, setResearchSeries, setLootTask, setZeroBase} = useStatisticsPrefs()
-  const {revision, setRevision, data, refreshing, startingStorage, storageError, chainData, chainError, rawTableOf, refresh, runStorageStatistics, download, reportOf} = useStatisticsData({instance, category})
+  const {revision, setRevision, data, refreshing, chainData, chainError, rawTableOf, refresh, download, reportOf} = useStatisticsData({instance, category})
   const {editMode, customized, layout, applyLayout, toggleEditMode, resetLayout, expandedChart, toggleExpanded} = useStatisticsEdit({ui, notify})
   const [draggingKey, setDraggingKey] = useState<string | null>(null)
   const [dropTarget, setDropTarget] = useState<{key: string, after: boolean} | null>(null)
@@ -102,7 +116,7 @@ function ModernStatistics() {
     if (next !== layout) applyLayout(next)
   }
 
-  const {actions, rangeControls, hints, categoryControl, categoryPicker, tableSettings} = createToolbar({ui, category, days, month, period, researchSeries, lootTask, data, setDays, setMonth, setPeriod, setResearchSeries, setLootTask, connection, startingStorage, refreshing, runStorageStatistics, refresh, download, editMode, toggleEditMode, layout, applyLayout, management, selectPage, navigationEntries, chainOf, singleViewToggle, togglePage, movePageBy})
+  const {actions, rangeControls, hints, categoryControl, categoryPicker, tableSettings} = createToolbar({ui, category, days, month, period, researchSeries, lootTask, data, setDays, setMonth, setPeriod, setResearchSeries, setLootTask, connection, refreshing, refresh, download, editMode, toggleEditMode, layout, applyLayout, management, selectPage, navigationEntries, chainOf, singleViewToggle, togglePage, movePageBy})
 
   /* 指针拖动：落点由指针位置实时判定，拖动中只有被拖卡片与目标卡片改变外观。 */
   useEffect(() => {
@@ -149,15 +163,16 @@ function ModernStatistics() {
     }
   }, [draggingKey, layout, data])
 
-  const cardContext = {ui, layout, editMode, dropTarget, draggingKey, setDraggingKey, applyLayout, spaceKeysOf, showKey, moveCard, hideKey, junctionButton, expandedChart, toggleExpanded, zeroBase, setZeroBase, rawTableOf, tableSettings, StatisticsChart}
+  const historyControls = <div className="statistics-controls period-controls">{rangeControls}{hints}</div>
+  const cardContext = {ui, layout, editMode, dropTarget, draggingKey, setDraggingKey, applyLayout, spaceKeysOf, showKey, moveCard, hideKey, junctionButton, expandedChart, toggleExpanded, zeroBase, setZeroBase, rawTableOf, tableSettings, StatisticsChart, historyRange: {days, month, period}, historyControls}
   const content = <>
-    <div className="statistics-toolbar-row">
-      {categoryControl}
+    <div ref={toolbarRef} className={`statistics-toolbar-row${compactCategories ? ' is-compact' : ''}`}>
+      <div className="statistics-category-measure" inert={compactCategories}>{categoryControl}</div>
       {categoryPicker}
       {/* 动作按钮贴行尾，与左侧分类切换分居两端 */}
       {!management && <ActionGroup className="ml-auto">{actions}</ActionGroup>}
     </div>
-    {!management && <div className="statistics-controls period-controls">{rangeControls}{hints}</div>}
+    {!management && (category !== 'storage' || editMode) && <div className="statistics-controls period-controls">{rangeControls}{hints}</div>}
     {editMode && !management && <StatisticsEditConsole customized={customized} pages={fixedPageOrder.map(id => ({id, label: ui(categories[id]), enabled: isPageEnabled(layout, id)}))} onTogglePage={id => togglePage(id, !isPageEnabled(layout, id))} onReset={resetLayout}>
       {/* 顺序控件：一次挪一格，组合链整体挪动。 */}
       <div className="statistics-page-order">
@@ -176,7 +191,6 @@ function ModernStatistics() {
     </StatisticsEditConsole>}
     {/* 分节：每个卡片空间一段内容，链与顺序都在空间全量上算，跨页的链落进同一个容器。 */}
     {management ? <Suspense fallback={<Loading/>}><ResourceManagement key={instance}/></Suspense> : <>
-    {storageError && <ErrorBox message={storageError}/>}
     <div className="statistics-page-sections">
       {(singleView ? [spaceOf(category)] : isPageEnabled(layout, category) ? [chainOf(category)] : []).map(space => {
         if (!space.length) return null
@@ -191,12 +205,11 @@ function ModernStatistics() {
           return report ? renderCard(cardContext, page, pageView(page, report), report, key, view.ordered.indexOf(key), next) : null
         }
         return <Fragment key={head}>
-          {space.map(page => <CategorySection key={page} params={{instance, category: page, days, month, period, researchSeries, lootTask, includeSeries: pageNeedsSeries(layout, page)}} revision={revision}
-            onState={state => reportOf(page, state.data, state.error)} render={() => null}/>)}
+          {space.map(page => <CategorySection key={page} params={{instance, category: page, days, month, period, researchSeries, lootTask, includeSeries: page !== 'storage' && pageNeedsSeries(layout, page)}} revision={revision}
+            onState={reportOf}/>)}
           <section className="statistics-page-section">
-            {error ? <ErrorBox message={error} retry={() => setRevision(value => value + 1)}/>
-              : !ready ? <Loading/>
-                : <div className={`statistics-sections${editMode ? ' is-editing' : ''}`}>
+            <LoadBoundary ready={ready} error={error} retry={() => setRevision(value => value + 1)}>
+                <div className={`statistics-sections${editMode ? ' is-editing' : ''}`}>
                   {view.runs.map(run => {
                     const first = run.keys[0]
                     if (!first) return null
@@ -204,7 +217,8 @@ function ModernStatistics() {
                       ? <div className="stat-card-chain" key={first}>{run.keys.map(key => draw(key, view.visible[view.visible.indexOf(key) + 1]))}</div>
                       : draw(first, view.visible[view.visible.indexOf(first) + 1])
                   })}
-                </div>}
+                </div>
+            </LoadBoundary>
           </section>
         </Fragment>
       })}
@@ -215,7 +229,7 @@ function ModernStatistics() {
   // 现代版式：整页只放统计内容（不放调度器与任务计划），页名由顶栏居中显示。
   return <>
     <div className="statistics-modern">
-      <h1 className="modern-sr-title">{ui('nav.statistics')}</h1>
+      <PageTitle title={ui('nav.statistics')} placement="screen-reader"/>
       {content}
     </div>
   </>

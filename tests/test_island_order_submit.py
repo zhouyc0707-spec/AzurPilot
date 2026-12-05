@@ -88,6 +88,7 @@ class OrderUI(IslandDailyOrder):
         self.config = SimpleNamespace(BUTTON_OFFSET=30)
         self.interval_timer = {}
         self._first_right_panel_check = False
+        self._seasonal_selected = False
         self.reject_count = 0
 
 

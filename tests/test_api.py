@@ -19,6 +19,7 @@ from module.api.protocol import ApiError, ConfigChange, CreateEmulatorParams
 from module.api.runtime_service import RuntimeService
 from module.api.socket import Gateway, Session
 from module.api.ws_transport import FRAME_BYTES, frames
+from module.config.utils import LANGUAGES
 from module.persistence.database import close_all
 from tests.platform_capabilities import supports_symlinks
 
@@ -29,8 +30,8 @@ def fixture(directory):
     (root / 'config').mkdir()
     (root / 'module/config/argument').mkdir(parents=True)
     (root / 'module/config/i18n').mkdir(parents=True)
-    for relative in ['module/config/argument/args.json', 'module/config/argument/menu.json',
-                     'module/config/i18n/zh-CN.json', 'module/config/i18n/en-US.json', 'config/template.json']:
+    for relative in ['module/config/argument/args.json', 'module/config/argument/menu.json', 'config/template.json',
+                     *(f'module/config/i18n/{language}.json' for language in LANGUAGES)]:
         shutil.copyfile(ROOT / relative, root / relative)
     shutil.copyfile(ROOT / 'config/template.json', root / 'config/testpilot.json')
     return root
@@ -700,6 +701,28 @@ class SocketApiTests(unittest.TestCase):
             self.assertTrue(merged['ok'])
             self.assertEqual('5555', merged['result']['values']['Alas']['Emulator']['Serial'])
 
+
+    def test_expected_config_values_are_atomic_and_allow_unrelated_updates(self):
+        with self.client.websocket_connect('/api/v1/ws') as ws:
+            self.login(ws)
+            initial = self.call(ws, 'config.get', {'instance': 'testpilot'})['result']
+            serial = initial['values']['Alas']['Emulator']['Serial']
+            enabled = initial['values']['Main']['Scheduler']['Enable']
+            self.assertTrue(self.call(ws, 'config.patch', {'instance': 'testpilot', 'changes': [
+                {'path': 'Main.Scheduler.Enable', 'value': not enabled},
+            ]})['ok'])
+            merged = self.call(ws, 'config.patch', {'instance': 'testpilot', 'changes': [
+                {'path': 'Alas.Emulator.Serial', 'value': 'new-serial', 'expected': serial},
+            ]})
+            self.assertTrue(merged['ok'])
+            self.assertEqual(not enabled, merged['result']['values']['Main']['Scheduler']['Enable'])
+            for expected in (enabled, None, int(not enabled)):
+                rejected = self.call(ws, 'config.patch', {'instance': 'testpilot', 'changes': [
+                    {'path': 'Alas.Emulator.Serial', 'value': 'must-not-save', 'expected': 'new-serial'},
+                    {'path': 'Main.Scheduler.Enable', 'value': enabled, 'expected': expected},
+                ]})
+                self.assertEqual('CONFLICT', rejected['error']['code'])
+                self.assertEqual('new-serial', self.call(ws, 'config.get', {'instance': 'testpilot'})['result']['values']['Alas']['Emulator']['Serial'])
 
     def test_overview_and_scheduler_controls_accept_instance_identity(self):
         """启停实际完成后，总览响应不能因内部身份字段而失败。"""

@@ -516,6 +516,8 @@ stateDiagram-v2
 
 保存困难开关或公告计划变化时，已启用任务会重新检查时间门禁。配置保存尊重同批显式 `Hard.Scheduler.NextRun`，后台公告更新比较查询前的排程基线，期间人工修改的排程优先。入口与收尾在短事务中重新读取设置，出击期间修改的 `NextRun` 通过运行批次比较保留。演习和困难图各自按功能开关生效。事务回归见 `tests/test_hard_config_schedule.py`、`tests/test_hard_schedule_concurrency.py`。
 
+18:00 模式下打完困难图还会补领一次任务奖励（`CampaignHard.claim_mission_reward()`）：`Reward` 任务当天零点已经跑过，18:00 打完新增的每日/周常任务奖励不会再有人领取，因此退出自动搜索后按 `Reward.CollectMission` / `Reward.CollectWeeklyMission` 的配置回主页调用 `Reward.reward_mission()`；两项都关闭时不进主页、直接跳过。关闭 `RunAt18` 时仍由 `Reward` 任务在零点后领取，困难图自身不额外领奖。
+
 关键关联：`GemsFarming`/`ThreeOilLowCost` 共用同一组 `GemsFarming.*` 参数；`StopCondition_MapAchievement` 与 `can_use_auto_search_continue()` 联动（非 `non_stop` 时禁用续战，因为自动搜索菜单里读不到地图信息）；活动类配置 `MAP_CHAPTER_SWITCH_*`、`STAGE_ENTRANCE` 由地图文件 `Config` 注入而非用户设置。
 
 ## 11. 异常与错误处理

@@ -170,10 +170,6 @@
       "name": "科研开发喵",
       "help": "研究强大装备，耐心等待收获喵 (◕ᴗ◕✿)"
     },
-    "StorageStatistics": {
-      "name": "仓库统计喵",
-      "help": "每页三行读取材料仓库中的金色/彩色指定物品，完整单遍扫描及同页核对通过后更新统计页面喵。默认关闭，启用后按运行间隔自动执行（默认 7 天），也可手动运行；不使用或消耗物品喵。仅支持已验证的国服模板。"
-    },
     "Dorm": {
       "name": "后宅打理喵",
       "help": "喂食、收集爱心，让舰娘们舒舒服服喵~ (◕ᴗ◕✿)"
@@ -397,6 +393,10 @@
     "RunParams": {
       "name": "运行参数",
       "help": "调度器、运行监护、设备还有各个功能等待节奏的参数喵～平时保持默认就好喵。"
+    },
+    "StorageStatistics": {
+      "name": "仓库统计喵",
+      "help": "每页三行读取材料仓库中的金色/彩色指定物品，完整单遍扫描及同页核对通过后更新统计页面喵。默认关闭，启用后按运行间隔自动执行（默认 7 天），也可手动运行；不使用或消耗物品喵。仅支持已验证的国服模板。"
     },
     "FleetScan": {
       "name": "舰队扫描喵",
@@ -1659,6 +1659,7 @@
       "coalition_20251120": "DATE A LANE",
       "coalition_20260122": "Light & Shadow Fashion Shoot!",
       "coalition_20260723": "Authentic Horror Story",
+      "coalition_20261124": "The Transfer Student of Veritas Academy",
       "event_20200227_cn": "Northern Overture",
       "event_20200312_cn": "The Solomon Ranger Rerun",
       "event_20200326_cn": "Microlayer Medley",
@@ -1738,7 +1739,7 @@
       "event_20250814_cn": "Secrets of the Abyss Rerun",
       "event_20250912_cn": "A Dance for Amahara Above Rerun",
       "event_20251023_cn": "Tempesta and Islas de Libertád",
-      "event_20251218_cn": "A Note Through the Firmament",
+      "event_20251218_cn": "A Note Through the Firmament Rerun",
       "event_20260226_cn": "Springtide Inn Online",
       "event_20260326_cn": "The Vagabond’s Recruitment Plan",
       "event_20260417_cn": "Vacation Lane – Beachside Brilliance",
@@ -2040,7 +2041,9 @@
       "combat_manual": "手操喵",
       "stand_still_in_the_middle": "中路站桩喵",
       "hide_in_bottom_left": "躲左下角喵",
-      "hide_in_upper_left": "躲左上角喵"
+      "hide_in_upper_left": "躲左上角喵",
+      "stand_still": "stand_still",
+      "drag_right": "drag_right"
     },
     "Fleet1Step": {
       "name": "一队步长",
@@ -2449,6 +2452,99 @@
       "name": "活动通用选项板",
       "help": "控制活动开销喵 (´・ω・`)"
     },
+    "UnifiedEvent": {
+      "name": "统一活动",
+      "help": "自动选择至最新的活动；多活动自选复刻期可在此一键切换，自动同步到活动图、每日活动图、紧急委托、三油低耗与非档案的作战委托。",
+      "campaign_main": "campaign_main",
+      "event_20200227_cn": "Northern Overture",
+      "event_20200312_cn": "The Solomon Ranger Rerun",
+      "event_20200326_cn": "Microlayer Medley",
+      "event_20200423_cn": "Crimson Echoes Rerun",
+      "event_20200507_cn": "The Way Home in the Night",
+      "event_20200521_cn": "穹顶下的圣咏曲",
+      "event_20200521_en": "Iris of Light and Dark Rerun",
+      "event_20200603_cn": "Counterattack Within the Fjord Rerun",
+      "event_20200603_en": "Prelude under the Moon Rerun",
+      "event_20200611_en": "Skybound Oratorio",
+      "event_20200716_en": "Ink Stained Steel Sakura Rerun",
+      "event_20200723_cn": "Aurora Noctis",
+      "event_20200806_cn": "The Enigma and the Shark Rerun",
+      "event_20200820_cn": "Scherzo of Iron and Blood Rerun",
+      "event_20200903_en": "Stars of the Shimmering Fjord",
+      "event_20200917_cn": "Dreamwakers Butterfly Rerun",
+      "event_20201002_en": "Counterattack Within the Fjord",
+      "event_20201012_cn": "Sundered Blue Rerun",
+      "event_20201029_cn": "Universe in Unison",
+      "event_20201126_cn": "Vacation Lane Rerun",
+      "event_20201229_cn": "Inverted Orthant Rerun",
+      "event_20210121_cn": "Empyreal Tragicomedy Rerun",
+      "event_20210225_cn": "Khorovod of Dawns Rime Rerun",
+      "event_20210225_tw": "北境序曲",
+      "event_20210325_cn": "Ashen Simulacrum Rerun",
+      "event_20210415_tw": "復刻圍剿施佩伯爵",
+      "event_20210422_cn": "Daedalian Hymn Rerun",
+      "event_20210429_tw": "復刻墨染的鋼鐵之花",
+      "event_20210527_cn": "Mirror Involution Rerun",
+      "event_20210527_tw": "微層混合",
+      "event_20210610_tw": "復刻夜幕下的歸途",
+      "event_20210624_cn": "Swirling Cherry Blossoms Rerun",
+      "event_20210624_tw": "穹頂下的聖詠曲",
+      "event_20210722_cn": "Azur Anthem",
+      "event_20210819_cn": "Microlayer Medley Rerun",
+      "event_20210916_cn": "Upon the Shimmering Blue Rerun",
+      "event_20211028_cn": "Skybound Oratorio Rerun",
+      "event_20211028_tw": "復刻光與影的鳶尾之華",
+      "event_20211111_cn": "The Flame-Touched Dagger Rerun",
+      "event_20211125_cn": "World-spanning Arclight Rerun",
+      "event_20211229_cn": "Tower of Transcendence Rerun",
+      "event_20220210_cn": "Northern Overture Rerun",
+      "event_20220224_cn": "Abyssal Refrain Rerun",
+      "event_20220310_tw": "復刻斯圖爾特的硝煙",
+      "event_20220324_cn": "Virtual Tower Rerun",
+      "event_20220407_tw": "蒼紅的迴響(復刻)",
+      "event_20220414_cn": "Aurora Noctis Rerun",
+      "event_20220428_cn": "Rondo at Rainbows End Rerun",
+      "event_20220526_cn": "Pledge of the Radiant Court Rerun",
+      "event_20220728_cn": "Aquilifers Ballade Rerun",
+      "event_20220818_cn": "Operation Convergence Return",
+      "event_20220915_cn": "Violet Tempest Blooming Lycoris Rerun",
+      "event_20221124_cn": "The Alchemist and the Archipelago of Secrets Rerun",
+      "event_20221222_cn": "Parallel Superimposition Rerun",
+      "event_20230223_cn": "Revelations of Dust Rerun",
+      "event_20230525_cn": "Confluence of Nothingness Rerun",
+      "event_20230803_cn": "Anthem of Remembrance Rerun",
+      "event_20230817_cn": "The Fools Scales Rerun",
+      "event_20230914_cn": "Effulgence Before Eclipse Rerun",
+      "event_20231026_cn": "Tempesta and the Fountain of Youth",
+      "event_20231123_cn": "The Ninja Scrolls: Azur Flash",
+      "event_20231221_cn": "Light-Chasing Sea of Stars Rerun",
+      "event_20240229_cn": "Snowrealm Peregrination Rerun",
+      "event_20240425_cn": "Heart-Linking Harmony",
+      "event_20240521_cn": "Light of the Martyrium Rerun",
+      "event_20240725_cn": "Interlude of Illusions",
+      "event_20240815_cn": "Windborne Steel Wings Rerun",
+      "event_20240829_cn": "Whence Flowers Bear No Fruit",
+      "event_20240912_cn": "Ode of Everblooming Crimson Rerun",
+      "event_20241024_cn": "Tempesta and the Sleeping Sea",
+      "event_20241121_cn": "Dangerous Inventions Incoming",
+      "event_20241219_cn": "Substellar Crepuscule Rerun",
+      "event_20250227_cn": "Paradiso of Shackled Light Rerun",
+      "event_20250424_cn": "Toward Tulipa’s Seas Rerun",
+      "event_20250520_cn": "A Rose on the High Tower Rerun",
+      "event_20250724_cn": "The Alchemist and the Tower of Horizons",
+      "event_20250814_cn": "Secrets of the Abyss Rerun",
+      "event_20250912_cn": "A Dance for Amahara Above Rerun",
+      "event_20251023_cn": "Tempesta and Islas de Libertád",
+      "event_20251218_cn": "A Note Through the Firmament Rerun",
+      "event_20260226_cn": "Springtide Inn Online",
+      "event_20260326_cn": "The Vagabond’s Recruitment Plan",
+      "event_20260417_cn": "Vacation Lane – Beachside Brilliance",
+      "event_20260520_cn": "Alliance Before the Hagiobull",
+      "event_20260625_cn": "Miracle by Midnight",
+      "event_20260813_cn": "Depths of the Astrarium",
+      "event_20260908_cn": "Tales of the Paranormal",
+      "event_20261022_cn": "Tempesta and the Corridor of Fog"
+    },
     "PtLimit": {
       "name": "活动 PT 限制",
       "help": "累计PT达设定值禁所有活动任务，0不限制。自律寻敌不即时触发喵。开启后无需计算总次数。\n紧急委托和三油低耗按各自的“活动结束后关卡”设置切换主线，填 0 则停止喵。"
@@ -2584,19 +2680,6 @@
       "help": "",
       "single": "单队连战喵",
       "multi": "多队出击喵"
-    }
-  },
-  "CoalitionScuttle": {
-    "_info": {
-      "name": "联盟沉船喵",
-      "help": "联盟活动沉船设置喵，选择被击沉的舰船位置"
-    },
-    "Sacrifice": {
-      "name": "牺牲船位置喵",
-      "help": "选择要被击沉的舰船位置喵，前排/旗舰/前排+旗舰",
-      "vanguard": "vanguard",
-      "flagship": "flagship",
-      "vanguard_flagship": "vanguard_flagship"
     }
   },
   "EventShop": {
@@ -4749,6 +4832,20 @@
       "help": "点击上方“读取季节目标”导入尚未提交的任务物品，含已备齐但未提交的任务；不提交物品或领取奖励。数量是目标库存，保留手填和扫描值中的较大值。普通生产目标先执行。已保存目标不会因任务完成自动删除；不再需要时改为 0。需有可用岗位，缺少材料时等待补充。制造业关闭时仍只补本季正数目标，不执行常驻／默认生产；其他关闭任务和 0 岗位仍不执行。牛油果正数目标优先于忽略开关，达标后恢复忽略。"
     }
   },
+  "IslandDirectProduction": {
+    "_info": {
+      "name": "排产模式",
+      "help": "默认按库存缺口排产。"
+    },
+    "Enable": {
+      "name": "开启直接排产",
+      "help": "开启后跳过成品库存扫描，仍检查种苗、饲料和可用原料。正数库存目标用于启用品种，餐品数量作为本轮生产上限。经营改按销售页是否有货选择季节备选商品。直接排产可能造成库存积压。"
+    },
+    "Cursors": {
+      "name": "轮换记录",
+      "help": "保存上次尝试的生产项目。"
+    }
+  },
   "IslandFarm": {
     "_info": {
       "name": "农田喵",
@@ -5086,11 +5183,16 @@
       "Aluminium": "铝矿",
       "Iron": "铁矿",
       "Sulphur": "硫矿",
-      "Silver": "银矿"
+      "Silver": "银矿",
+      "Coal": "Coal"
     },
     "WorkerFilter": {
       "name": "矿山使用角色喵",
       "help": "以>连接，例如肇和 新泽西 小天城：ChaoHo > NewJersey > Amagi_chan\n小加加：Saratoga > 明石：Akashi > 塔什干：Tashkent > 应瑞：YingSwei\n恶毒：LeMalin > 独角兽：Unicorn > 岛风：Shimakaze > 柴郡：Cheshire\n镇海：ChenHai > 威廉D波特：WilliamDPorter\n海伦娜：Helena > 大帝：Friedrich > 愛宕：Atago\n逸仙：Yixian > 奥古斯特：August > 欧根亲王：Eugen > 胡德：Hood > 标枪：Javelin > 拉菲：Laffey > 探索者：Explorer > 领航员：Navigator > 领洋者：OceanCrosser > 飞云：FeiYun > 高雄：Takao > 安克雷奇：Anchorage > 贝尔法斯特：Belfast > 长风：ChangFeng > 莫加多尔：Mogador > 皇家财富号：RoyalFortune > 达芬奇：DaVinci > 大凤：Taihou > 长门：Nagato > 埃吉尔：Agir > 华甲：HwahJah > 百眼巨人：Argus > 火力：Ognevoy\n仅识别默认排序前两排；指定舰娘不可用时回退 WorkerJuu。"
+    },
+    "MinCoal": {
+      "name": "煤炭最低库存",
+      "help": "低于此值时补采煤炭，每次产出 8 个。达到底线后，默认产物岗位仍可生产煤炭。直产模式中，正数启用轮采。"
     },
     "MinCopper": {
       "name": "铜矿底线喵",
@@ -5140,7 +5242,8 @@
       "help": "所有木材达到底线后，空余林场岗位生产的木材（岗位数见上一项）。",
       "Practical": "实用之木",
       "Selected": "精选之木",
-      "Elegant": "典雅之木"
+      "Elegant": "典雅之木",
+      "Raw": "Raw"
     },
     "WorkerFilter": {
       "name": "林场使用角色喵",
@@ -5157,6 +5260,10 @@
     "MinSelected": {
       "name": "精选木材底线喵",
       "help": "仓库中精选木材数量低于此值时，林场岗位才会生产 (´・ω・`)"
+    },
+    "MinRaw": {
+      "name": "自然之木最低库存",
+      "help": "低于此值时补采自然之木。直产模式中，正数启用轮采。"
     }
   },
   "IslandDailyGather": {
@@ -6379,6 +6486,12 @@
     "SeasonalThreshold": {
       "name": "季节限定替换阈值喵",
       "help": "库存低于这个数就换商品喵"
+    },
+    "FillEmptySlots": {
+      "name": "空余货架上架其他餐品",
+      "help": "配置的餐品缺货、货架仍有空位时，额外选择该店库存中的其他餐品（售价高的优先）。货架数按岛屿生产规划器中的店铺等级计算。为季节点数或任务保留的餐品可能被卖掉。",
+      "True": "True",
+      "False": "False"
     }
   },
   "IslandBusinessShop1": {
@@ -7289,6 +7402,18 @@
     "MaxLevel": {
       "name": "最高扫描等级喵",
       "help": "包含边界，范围1–125；仅扫描此等级及以下的舰船喵。"
+    },
+    "ScanAttributes": {
+      "name": "扫描基础属性",
+      "help": "读取属性 1 和属性 2。关闭后保留已保存的属性。"
+    },
+    "ScanSkills": {
+      "name": "扫描技能等级",
+      "help": "关闭后保留已保存的技能等级。"
+    },
+    "OverwriteScan": {
+      "name": "覆盖扫描",
+      "help": "扫描完整船坞后，使用本次读取的数据替换舰船台账。"
     }
   },
   "FleetRotation": {
@@ -7751,6 +7876,14 @@
     "DeepRestartAfterFailures": {
       "name": "深度重启：连续失败几次后执行",
       "help": "模拟器连着好几次都重启不起来，就干脆把 MuMu 的进程全关掉再重新开喵！(๑•̀ㅂ•́)و✧\n设备差的机器上这是最后的手段，平时不用开喵。\n注意：会把多开的其它实例一起关掉喵。\n0 就是不开，默认 0 喵。"
+    },
+    "LoggedInElsewhereEnable": {
+      "name": "别处登录后关闭模拟器等待重启",
+      "help": "检测到「您在别处登录」弹窗时，不点击确定重登，而是自动关闭模拟器并等待下方设置的分钟数，到期后再重启模拟器并进入游戏。默认关闭。"
+    },
+    "LoggedInElsewhereWaitMinutes": {
+      "name": "别处登录后等待时间（分钟）",
+      "help": "触发别处登录处理并关闭模拟器后，等待多少分钟再重新启动模拟器并进入游戏。默认 30 分钟。"
     }
   },
   "EmulatorManager": {
@@ -8214,6 +8347,10 @@
       "GitProxyHelp": "HTTP 或 SOCKS5 代理地址，留空表示不使用代理喵。",
       "SSLVerify": "Git SSL 验证",
       "SSLVerifyHelp": "连接可信网络时建议开启喵。",
+      "UseMirrorChyan": "启用 Mirror 酱更新",
+      "UseMirrorChyanHelp": "在 master 分支优先通过 Mirror 酱 Git Pack 获取源码高速更新（推荐）。",
+      "MirrorChyanCdk": "Mirror 酱 CDK",
+      "MirrorChyanCdkHelp": "开启 Mirror 酱更新后用于高速下载源码的 CDK；留空表示保持原值。获取 CDK：https://mirrorchyan.com?source=azurpilot_settings",
       "PythonExecutable": "Python 可执行文件",
       "PythonExecutableHelp": "用于运行 AzurPilot 的 Python 路径喵。",
       "PypiMirror": "PyPI 镜像",

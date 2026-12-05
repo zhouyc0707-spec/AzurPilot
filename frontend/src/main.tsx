@@ -7,6 +7,8 @@ import { createRoot } from 'react-dom/client'
 import { createHashRouter, RouterProvider, Navigate } from 'react-router-dom'
 import { App } from './app/App'
 import { AppProvider } from './app/context'
+import { BackgroundGalleryProvider } from './app/backgroundGallery'
+import { BackgroundUrlResolver } from './app/backgroundUrl'
 import { PluginProvider } from './plugins/context'
 import { PluginPage } from './plugins/views'
 import { Home } from './pages/Home'
@@ -14,11 +16,13 @@ import {useApp} from './app/context'
 import {usesLegacyLayout} from './app/theme'
 import { ThemeWallpaper } from './components/ThemeWallpaper'
 import { applyTheme, getThemePreference } from './app/theme'
+import {installImageLoading} from './app/image-loading'
 import { translateCurrentUi } from './i18n'
 import './styles/home.css'
 
 import './styles/shadcn.css'
 import './plugins/styles.css'
+import './styles/image-loading.css'
 
 // 顶层兜底与路由级兜底共用同一页：路由渲染出错时 React Router 会先接住，
 // 没有 errorElement 就落到它自带的崩溃页（带堆栈），所以两级都要挂上。
@@ -63,7 +67,9 @@ const router = createHashRouter([
     {path: 'stock-exchange', element: null}, {path: 'skin-collection', element: null},
     {path: 'logs', element: <Navigate to="../overview" replace/>}, {path: 'statistics', element: <Statistics/>}, {path: 'scheduler', element: <Navigate to="../task/SchedulerProgram" replace/>}, {path: 'settings', element: <Navigate to="/settings" replace/>},
     {path: 'task/SchedulerProgram', element: <SchedulerProgram/>},
+    {path: 'fleet', element: <FleetAnalysis key="fleet" unified/>},
     {path: 'task/FleetAnalysis', element: <FleetAnalysis/>},
+    {path: 'task/DockScan', element: <FleetAnalysis key="dock-scan" scanOnly/>},
     {path: 'task/FleetSwitch', element: <FleetSwitch/>},
     {path: 'task/FleetInfo', element: <Navigate to="../FleetSwitch?tab=info" relative="path" replace/>},
     {path: 'task/FleetRotation', element: <Navigate to="../FleetSwitch?tab=rotation" relative="path" replace/>},
@@ -76,6 +82,6 @@ const router = createHashRouter([
 ])
 // 在挂载前应用已保存的主题，避免首屏闪过默认外观。
 void applyTheme(getThemePreference()).then(() => {
-createRoot(document.getElementById('root')!).render(<ErrorBoundary><AppProvider><PluginProvider><ThemeWallpaper/><RouterProvider router={router}/></PluginProvider></AppProvider></ErrorBoundary>)
-
+installImageLoading(document.documentElement)
+createRoot(document.getElementById('root')!).render(<ErrorBoundary><AppProvider><BackgroundGalleryProvider><BackgroundUrlResolver/><PluginProvider><ThemeWallpaper/><RouterProvider router={router}/></PluginProvider></BackgroundGalleryProvider></AppProvider></ErrorBoundary>)
 })

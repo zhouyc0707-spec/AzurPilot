@@ -8,6 +8,7 @@ import { createPortal } from 'react-dom'
 import { NavLink, useLocation, useParams } from 'react-router-dom'
 import { Anchor, CalendarDays, ChevronRight, Compass, Gift, Palmtree, Search, Settings2, Ship, Sparkles, Swords, Wrench, type LucideIcon } from 'lucide-react'
 import { useApp } from '../app/context'
+import {usesLegacyLayout} from '../app/theme'
 import { taskNavItems, taskLabel } from './taskNavItems'
 import { SearchHits } from './SearchHits'
 
@@ -26,7 +27,9 @@ export function isDesktopDevice(): boolean {
 }
 
 export function TaskNavFlyout({ defaultOpenKey, onNavigate }: { defaultOpenKey?: string; onNavigate?: () => void } = {}) {
-  const { schema, t, ui } = useApp()
+  const { schema, t, ui, theme } = useApp()
+  const visibleGroup = (key: string) => key !== 'FleetManagement' || usesLegacyLayout(theme)
+  const groupLabel = (key: string) => key === 'FleetManagement' ? ui('nav.fleetLegacy') : t(`Menu.${key}.name`)
   const { instance } = useParams()
   const location = useLocation()
   const base = instance ? `/i/${instance}` : ''
@@ -186,7 +189,7 @@ export function TaskNavFlyout({ defaultOpenKey, onNavigate }: { defaultOpenKey?:
   const matchesSearch = (task: string) =>
     taskLabel(task, ui, t).toLowerCase().includes(search.toLowerCase()) ||
     task.toLowerCase().includes(search.toLowerCase())
-  const activeGroup = schema && openMenuKey ? schema.menu[openMenuKey] : null
+  const activeGroup = schema && openMenuKey && visibleGroup(openMenuKey) ? schema.menu[openMenuKey] : null
   const activeTasks = activeGroup ? taskNavItems(openMenuKey, activeGroup.tasks).filter(matchesSearch) : []
 
   return (
@@ -207,7 +210,7 @@ export function TaskNavFlyout({ defaultOpenKey, onNavigate }: { defaultOpenKey?:
 
       <nav className="task-nav">
         {schema &&
-          Object.entries(schema.menu).map(([key, group]) => {
+          Object.entries(schema.menu).filter(([key]) => visibleGroup(key)).map(([key, group]) => {
             const items = taskNavItems(key, group.tasks)
             const filteredTasks = items.filter(matchesSearch)
             if (!filteredTasks.length) return null
@@ -239,7 +242,7 @@ export function TaskNavFlyout({ defaultOpenKey, onNavigate }: { defaultOpenKey?:
                 aria-expanded={isExpanded}
               >
                 <GroupIcon size={18} className="task-group-icon" />
-                <MarqueeText className="task-group-title" text={t(`Menu.${key}.name`)}/>
+                <MarqueeText className="task-group-title" text={groupLabel(key)}/>
                 <ChevronRight size={13} className="task-group-arrow" />
               </button>
             )
@@ -253,7 +256,7 @@ export function TaskNavFlyout({ defaultOpenKey, onNavigate }: { defaultOpenKey?:
           className="task-submenu-flyout"
           style={{ left: `${flyoutPosition.left}px`, top: `${flyoutPosition.top}px` }}
           role="menu"
-          aria-label={t(`Menu.${openMenuKey}.name`)}
+          aria-label={groupLabel(openMenuKey)}
           onMouseEnter={handleFlyoutMouseEnter}
           onMouseLeave={handleFlyoutMouseLeave}
         >

@@ -105,6 +105,21 @@ class ProductionRoundTests(unittest.TestCase):
         self.warehouse_scan.assert_called_once()
         self.assertIsNone(self.owner._island_production_round)
 
+    def test_opt_in_direct_task_is_independent_and_invalidates_shared_inventory(self):
+        self.config.data['IslandJuuCoffee']['IslandDirectProduction'] = {'Enable': True}
+        self.config.data['IslandGrill']['Scheduler']['Enable'] = True
+        self.config.config_name = 'testpilot'
+        run_production_task(self.owner, 'IslandFarm', self.runner_cls)
+        self.assertEqual(self.owner._island_production_round.pending, {'IslandGrill'})
+        direct = Mock()
+        with patch('module.island.production_round.invalidate_progress') as invalidate:
+            run_production_task(self.owner, 'IslandJuuCoffee', direct)
+        direct.assert_called_once_with(config=self.config, device=self.owner.device)
+        direct.return_value.run.assert_called_once_with()
+        self.warehouse_scan.assert_called_once()
+        self.assertIsNone(self.owner._island_production_round)
+        invalidate.assert_called_once_with('testpilot', reason='独立直产后需重新盘点')
+
     def test_failed_preparation_defers_all_enabled_producers_and_preserves_later_schedule(self):
         self.config.data['IslandMineForest']['Scheduler'].update(Enable=True, NextRun=self.now)
         self.config.data['Commission'] = {'Scheduler': {'Enable': True, 'NextRun': self.now}}

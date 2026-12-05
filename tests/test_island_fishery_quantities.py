@@ -75,6 +75,7 @@ class FisheryUI:
     def open_post(self, button):
         self.current_post = next(index for index, post in enumerate(self.fishery.posts.values())
                                  if post['button'] is button)
+        return True
 
     def select_product(self, selection, selection_check):
         self.current_product = next(item['name'] for item in self.fishery.FISHERY_ITEMS
@@ -124,6 +125,32 @@ class IslandFisheryQuantityTests(unittest.TestCase):
             logger_patch.start()
             self.addCleanup(logger_patch.stop)
 
+    def test_direct_run_uses_live_fry_restock_and_skips_fish_inventory(self):
+        ui = FisheryUI({'bass': 1, 'shrimp': 1}, positions=2, working={1: ('yellowfin_tuna', 5)})
+        fishery = ui.fishery
+        fishery.config.IslandDirectProduction_Enable = True
+        fishery.direct_post_is_idle = Mock(return_value=True)
+        def confirm_direct(product):
+            self.assertEqual(product, ui.current_product)
+            check = fishery.name_to_config[product]['selection_check']
+            return ui.confirm(product, retry_product_check=check)
+
+        fishery.confirm_production_dispatch = confirm_direct
+        fishery.open_confirmed_working_post = Mock()
+        fishery.run_fish_meat_targets = Mock(wraps=fishery.run_fish_meat_targets)
+        fishery.run_fish_meat_exchange = Mock()
+
+        ui.run()
+        ui.run()
+
+        fishery.warehouse_inventory.assert_not_called()
+        self.assertEqual({name for name, _ in ui.orders}, {'bass', 'shrimp'})
+        self.assertEqual(len(ui.orders), 2)
+        self.assertEqual(dict(ui.buys), {'bass': 5, 'shrimp': 8})
+        self.assertEqual(fishery.open_confirmed_working_post.call_count, 2)
+        self.assertEqual(fishery.run_fish_meat_targets.call_count, 2)
+        fishery.run_fish_meat_exchange.assert_not_called()
+
     def test_capacity_boundary_uses_existing_fry_and_buys_only_difference(self):
         for product, capacity in (('bass', 5), ('shrimp', 8)):
             for stock in (0, 1, capacity, capacity + 2):
@@ -134,6 +161,40 @@ class IslandFisheryQuantityTests(unittest.TestCase):
                     self.assertEqual(ui.orders, [(product, capacity)])
                     self.assertEqual(sum(quantity for _, quantity in ui.buys), max(0, capacity - stock))
                     self.assertEqual(ui.fishery.to_plant_list, [])
+
+    def meat_ui(self, owned, working=None, saltwater=0):
+        ui = FisheryUI(positions=2, default_posts=2, working=working)
+        ui.fishery.config.IslandFishery_MinFreshwaterFishMeat = 100
+        ui.fishery.config.IslandFishery_MinSaltwaterFishMeat = saltwater
+        ui.fishery.run_fish_meat_exchange = Mock(return_value=owned)
+        return ui
+
+    def test_fish_meat_shortfall_farms_best_freshwater_fish_before_default(self):
+        # 39/100 freshwater meat: 61 short, Sea Bass gives 3 meat per fish and 6 fish per fry
+        # -> 21 fish -> 4 fry, ahead of the default Yellowfin Tuna
+        ui = self.meat_ui({2521: 39})
+        ui.run()
+        ui.fishery.run_fish_meat_exchange.assert_called_once()
+        self.assertEqual(ui.orders, [('bass', 4), ('yellowfin_tuna', 5)])
+
+    def test_fish_meat_shortfall_counts_fish_already_farming(self):
+        # a post already farming 4 Sea Bass fry covers the shortfall
+        ui = self.meat_ui({2521: 39}, working={0: ('bass', 4)})
+        ui.run()
+        self.assertEqual(ui.orders, [('yellowfin_tuna', 5)])
+
+    def test_fish_meat_target_met_or_unknown_adds_no_fish(self):
+        for owned in ({2521: 100}, {2521: None}, {}):
+            with self.subTest(owned=owned):
+                ui = self.meat_ui(owned)
+                ui.run()
+                self.assertEqual(ui.orders, [('yellowfin_tuna', 5), ('yellowfin_tuna', 5)])
+
+    def test_saltwater_fish_meat_shortfall_farms_yellowfin_tuna(self):
+        # Yellowfin Tuna: 18 meat per fish, 2 fish per fry -> 50 short = 3 fish = 2 fry
+        ui = self.meat_ui({2521: 100, 2522: 0}, saltwater=50)
+        ui.run()
+        self.assertEqual(ui.orders, [('yellowfin_tuna', 2), ('yellowfin_tuna', 5)])
 
     def test_multiple_posts_target_exact_remaining_demand(self):
         for demand, quantities in ((1, [1]), (6, [5, 1]), (10, [5, 5]), (11, [5, 5, 1]),

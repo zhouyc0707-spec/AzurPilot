@@ -13,13 +13,15 @@ import { getLayout, subscribeLayout } from './layout'
 import {NavHandle} from './NavHandle'
 import {TabBarResizeHandle} from './TabBarResizeHandle'
 import {SidebarResizeHandle} from './SidebarResizeHandle'
-import { ArrowRight, Cat, ChartNoAxesCombined, CirclePause, CirclePlay, Download, ExternalLink, FileJson, Globe, LayoutDashboard, LoaderCircle, Megaphone, Menu, Palette, Puzzle, Settings2, Shirt, WifiOff, X } from 'lucide-react'
+import { ArrowRight, Cat, ChartNoAxesCombined, CirclePause, CirclePlay, Download, ExternalLink, FileJson, Globe, LayoutDashboard, LoaderCircle, Megaphone, Menu, Palette, Puzzle, Settings2, Ship, Shirt, WifiOff, X } from 'lucide-react'
 import { api } from '../api/client'
 import { editor } from '../config/editors'
 import {bulkAction, bulkTargets} from './instanceBulk'
 import { useApp, useConnection } from './context'
+import { usePageRead } from './usePageRead'
 import { useAnnouncement } from './announcement'
-import { ErrorBox, Loading, Modal } from '../components/ui'
+import { ErrorBox, Loading, Modal, PageTitle } from '../components/ui'
+import { LoadBoundary } from '../components/ui/load-boundary'
 import { MaterialInspector } from '../components/MaterialInspector'
 import { ProjectLogo } from '../components/ProjectLogo'
 import { taskLabel } from '../components/taskNavItems'
@@ -58,12 +60,13 @@ const SETUP_PATH = '/setup'
 const Overview = lazy(() => import('../pages/Overview').then(module => ({default: module.Overview})))
 
 function ModernNavigation({instance, onNavigate, announcementUnread, updateAvailable}: NavigationProps) {
-  const {ui} = useApp()
+  const {ui, t} = useApp()
   const base = instance ? '/i/' + encodeURIComponent(instance) : ''
   return <nav className="primary-nav" data-apu-component="navigation" aria-label={ui('nav.primary')}>
     {instance ? <>
       <NavLink to={base + '/overview'} onClick={onNavigate}><LayoutDashboard size={17}/>{ui('nav.overview')}</NavLink>
       <NavLink to={base + '/statistics'} onClick={onNavigate}><ChartNoAxesCombined size={17}/>{ui('nav.statistics')}</NavLink>
+      <NavLink to={base + '/fleet'} onClick={onNavigate}><Ship size={17}/>{t('Menu.FleetManagement.name')}</NavLink>
       <NavLink to={base + '/stock-exchange'} onClick={onNavigate}><Cat size={17}/>{ui('stock.name')}</NavLink>
       <NavLink to={base + '/skin-collection'} onClick={onNavigate}><Shirt size={17}/>{ui('skinCollection.name')}</NavLink>
     </> : <>
@@ -80,6 +83,8 @@ function ModernNavigation({instance, onNavigate, announcementUnread, updateAvail
   </nav>
 }
 
+const readImportableInstances = () => api.request('instances.importable', {})
+
 /**
  * 创建实例的弹窗：支持选初始配置或从本机导入 JSON 配置文件。
  *
@@ -90,17 +95,16 @@ export function CreateInstance({onClose, startWithImport = false}: {onClose: () 
   const [name, setName] = useState('')
   const [source, setSource] = useState('')
   const [importFile, setImportFile] = useState('')
-  /* 导入候选按需拉取：点「导入配置」时才取，不在 dialog 打开时打接口。 */
-  const [importState, setImportState] = useState<{loading: boolean; items: Array<{name: string; modified: number}>}>({loading: false, items: []})
-  async function pickImport() {
-    setImportState({loading: true, items: importState.items})
-    try {
-      const items = await api.request('instances.importable', {})
-      setImportState({loading: false, items})
-    } catch (error) { setImportState({loading: false, items: []}); setError((error as Error).message) }
+  const [showImports, setShowImports] = useState(startWithImport)
+  const [uploading, setUploading] = useState(false)
+  const connection = useConnection()
+  const imports = usePageRead('instances.importable', showImports && connection === 'ready', readImportableInstances)
+  const importLoading = uploading || imports.busy
+  const importItems = imports.data ?? []
+  function pickImport() {
+    if (showImports) imports.reload()
+    else setShowImports(true)
   }
-  /* 从「配置管理 → 导入配置」进来时，直接把可导入的配置文件列出来。 */
-  useEffect(() => { if (startWithImport) void pickImport() }, [])
 
   /* 上传本机配置文件：读文件文本后上传，浏览器只给内容、给不了服务器路径。 */
   async function uploadImport(event: ChangeEvent<HTMLInputElement>) {
@@ -109,13 +113,14 @@ export function CreateInstance({onClose, startWithImport = false}: {onClose: () 
     input.value = ''
     if (!file) return
     const stem = file.name.replace(/\.json$/i, '')
-    setImportState({loading: true, items: importState.items})
+    setUploading(true); setError('')
     try {
       await api.request('instances.importConfig', {name: stem, content: await file.text()})
-      const items = await api.request('instances.importable', {})
-      setImportState({loading: false, items})
+      if (showImports) await imports.reloadAndWait()
+      else setShowImports(true)
       chooseImport(stem)
-    } catch (error) { setImportState({loading: false, items: importState.items}); setError((error as Error).message) }
+    } catch (error) { setError((error as Error).message) }
+    finally { setUploading(false) }
   }
   /* 两处选择互斥：导入来的配置与「初始配置」二选一。 */
   function chooseImport(chosen: string) {
@@ -140,12 +145,12 @@ export function CreateInstance({onClose, startWithImport = false}: {onClose: () 
   }
   return <Modal title={ui('instance.createTitle')} onClose={onClose}><form onSubmit={submit} className="form-stack">
     <p className="muted">{ui('instance.createHint')}</p>
-    <label className="button secondary file-button" htmlFor="instance-import-file">{ui('instance.importPick')}<input id="instance-import-file" type="file" accept="application/json,.json" onChange={uploadImport}/></label>
-    <button type="button" className="button secondary" disabled={importState.loading} onClick={pickImport}>{importState.loading ? ui('instance.importLoading') : ui('instance.importConfig')}</button>
-    {importState.items.length > 0 && <label>{ui('instance.importSelect')}<Select value={importFile} onChange={event => chooseImport(event.target.value)}><option value="">{ui('instance.defaultConfig')}</option>{importState.items.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</Select><span className="muted">{ui('instance.importHint')}</span></label>}
+    <label className="button secondary file-button" htmlFor="instance-import-file">{ui('instance.importPick')}<input id="instance-import-file" type="file" accept="application/json,.json" onChange={uploadImport} disabled={importLoading}/></label>
+    <button type="button" className="button secondary" disabled={importLoading} onClick={pickImport}>{importLoading ? ui('instance.importLoading') : ui('instance.importConfig')}</button>
+    {importItems.length > 0 && <label>{ui('instance.importSelect')}<Select value={importFile} onChange={event => chooseImport(event.target.value)}><option value="">{ui('instance.defaultConfig')}</option>{importItems.map(item => <option key={item.name} value={item.name}>{item.name}</option>)}</Select><span className="muted">{ui('instance.importHint')}</span></label>}
     <label>{ui('instance.name')}<Input autoFocus required pattern={INSTANCE_NAME_PATTERN} value={name} onChange={event => setName(event.target.value)} placeholder={ui('instance.namePlaceholder')} maxLength={64}/></label>
     <label>{ui('instance.initialConfig')}<Select value={source} onChange={event => {setSource(event.target.value); setImportFile('')}}><option value="">{ui('instance.defaultConfig')}</option>{instances.map(item => <option key={item.name}>{item.name}</option>)}</Select></label>
-    {error && <ErrorBox message={error}/>}
+    {(error || imports.error) && <ErrorBox message={error || imports.error} retry={imports.error ? pickImport : undefined}/>}
     <button className="button primary" disabled={busy}>{busy ? ui('instance.creating') : ui('instance.create')}<ArrowRight size={16}/></button>
   </form></Modal>
 }
@@ -160,7 +165,7 @@ function Login() {
     try { await api.login(password) } catch (error) { setError((error as Error).message) } finally { setBusy(false) }
   }
   return <div className="login-page"><div className="login-art"><ProjectLogo size={192}/><span>{ui('auth.slogan')}</span></div>
-    <form onSubmit={submit} className="login-card"><ProjectLogo size={48} className="brand-mark" alt="AzurPilot"/><h1>{ui('auth.welcome')}</h1>
+    <form onSubmit={submit} className="login-card"><ProjectLogo size={48} className="brand-mark" alt="AzurPilot"/><PageTitle title={ui('auth.welcome')} placement="content"/>
       <label htmlFor="password">{ui('auth.password')}</label><PasswordInput id="password" autoComplete="current-password" autoFocus required value={password} onChange={event => setPassword(event.target.value)}/>
       {error && <ErrorBox message={error}/>}
       <button className="button primary" disabled={busy}>{busy ? ui('auth.verifying') : ui('auth.enter')}<ArrowRight size={16}/></button>
@@ -174,7 +179,7 @@ function Login() {
  */
 export function ModernApp() {
   const connection = useConnection()
-  const {instancesLoaded, instances, schema, t, ui, notify, previewEnabled} = useApp()
+  const {instancesLoaded, instances, schema, bootstrapError, retryBootstrap, t, ui, notify, previewEnabled} = useApp()
   const {instance} = useParams()
   const navigate = useNavigate()
   const location = useLocation()
@@ -246,13 +251,18 @@ export function ModernApp() {
   const updateAvailable = Boolean(update.data?.available)
   // 现代顶栏的第三列是居中的页面名：实例页写任务名，无实例时写导航项名。
   const pageTitle = pluginTitle ?? (instance
-    ? skinCollection ? ui('skinCollection.name') : currentTask ? currentTaskLabel : location.pathname.endsWith('/resources') ? ui('nav.resources') : location.pathname.endsWith('/statistics') ? ui('nav.statistics') : ui('nav.overview')
+    ? skinCollection ? ui('skinCollection.name') : currentTask ? currentTaskLabel : location.pathname.endsWith('/resources') ? ui('nav.resources') : location.pathname.endsWith('/fleet') ? t('Menu.FleetManagement.name') : location.pathname.endsWith('/statistics') ? ui('nav.statistics') : ui('nav.overview')
     : activeSection)
   if (connection === 'auth') return <Login/>
-  if (setup || (empty && !pluginManager && !globalPlugin)) return <main className="instance-setup">{setup && empty && schema ? <Suspense fallback={<Loading/>}><Outlet/></Suspense> : <Loading/>}</main>
+  if (setup || (empty && !pluginManager && !globalPlugin)) return <main className="instance-setup">
+    <LoadBoundary ready={setup && empty && !!schema} error={bootstrapError} retry={retryBootstrap}>
+      <Suspense fallback={<Loading/>}><Outlet/></Suspense>
+    </LoadBoundary>
+  </main>
   const routeContent = instance && (stockExchange || skinCollection || location.pathname.endsWith('/overview')) ? <Overview key={instance}/> : <Outlet context={update} key={instance ?? 'global'}/>
-  const content = !schema || location.pathname === '/' || (instance && (!instancesLoaded || !current))
-    ? <Loading/> : <Suspense fallback={<Loading/>}>{routeContent}</Suspense>
+  const content = <LoadBoundary ready={!!schema && instancesLoaded && location.pathname !== '/' && (!instance || !!current)} error={bootstrapError} retry={retryBootstrap}>
+    <Suspense fallback={<Loading/>}>{routeContent}</Suspense>
+  </LoadBoundary>
   const props = {instance, pageTitle, onCreate: () => setCreating(true), updateAvailable, announcementUnread: announcement.unread}
   const ActiveShell = pluginManager ? ModernShell : Shell
   return <>

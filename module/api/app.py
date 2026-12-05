@@ -21,7 +21,7 @@ from module.api.plugin_service import MAX_PACKAGE_SIZE
 from module.api.router import Router
 from module.api.runtime_service import RuntimeService
 from module.api.socket import Gateway
-from module.api.static import FrontendFiles, ItemTemplateFiles
+from module.api.static import FrontendAssetFiles, FrontendFiles, ItemTemplateFiles
 from module.logger import logger
 from module.runtime.password_utils import ensure_password_for_host, is_demo_mode
 from module.runtime.setting import State
@@ -179,7 +179,9 @@ def create_app(*, root: Path = ROOT, password=None, manage_runtime=True, mount_m
                 return JSONResponse({'error': '没有收到文件。'}, status_code=400)
             data = await upload.read()
             try:
-                entry = gallery_add_bytes(data, getattr(upload, 'filename', '') or '', getattr(upload, 'content_type', '') or '')
+                filename = getattr(upload, 'filename', '') or ''
+                content_type = getattr(upload, 'content_type', '') or ''
+                entry = await asyncio.to_thread(gallery_add_bytes, data, filename, content_type, legacy=form.get('legacy') == '1')
             except Exception as error:
                 return JSONResponse({'error': str(error)}, status_code=400)
             return JSONResponse({'entry': entry})
@@ -279,8 +281,8 @@ def create_app(*, root: Path = ROOT, password=None, manage_runtime=True, mount_m
     routes.append(Route('/api/v1/plugins/{identifier}', plugin_item, methods=['PATCH', 'DELETE']))
     routes.append(Route('/api/v1/plugins/{identifier}/{revision}/{path:path}', plugin_asset, methods=['GET']))
     routes.append(Mount('/background-library', StaticFiles(directory=LIBRARY_DIR)))
-    if (dist / 'assets').is_dir():
-        routes.append(Mount('/assets', StaticFiles(directory=dist / 'assets')))
+    if not State.frontend_dev and (dist / 'assets').is_dir():
+        routes.append(Mount('/assets', FrontendAssetFiles(directory=dist / 'assets')))
     # 科研掉落的物品图标直接用仓库里的模板图，不走前端构建，
     # 这样补了新模板立刻生效，不用重新 npm build。
     research_items = root / 'assets' / 'stats' / 'research_items'
@@ -300,15 +302,21 @@ def create_app(*, root: Path = ROOT, password=None, manage_runtime=True, mount_m
     if any(directory.is_dir() for directory in opsi_templates):
         routes.append(Mount('/opsi-items', ItemTemplateFiles(opsi_templates)))
     storage_items = root / 'assets' / 'stats'
+    storage_templates = root / 'assets' / 'cn' / 'storage_item'
+    if storage_templates.is_dir():
+        routes.append(Mount('/storage-items/templates', StaticFiles(directory=storage_templates)))
     if storage_items.is_dir():
         routes.append(Mount('/storage-items', StaticFiles(directory=storage_items)))
     if mount_mcp:
-        from mcp_server_sse import configure_auth
-        from mcp_server_sse import create_app as create_mcp_app
+        from module.mcp.server_sse import configure_auth
+        from module.mcp.server_sse import create_app as create_mcp_app
         configure_auth(password, public_bind=bool(password))
         mcp_app = create_mcp_app(configs, runtime, manage_runtime=False)
         routes.append(Mount('/mcp', mcp_app))
-    if (dist / 'index.html').is_file():
+    if State.frontend_dev:
+        from module.api.frontend_dev import FrontendDevProxy
+        routes.append(Mount('/', FrontendDevProxy()))
+    elif (dist / 'index.html').is_file():
         routes.append(Mount('/', FrontendFiles(directory=dist)))
     else:
         routes.append(Route('/{path:path}', index))

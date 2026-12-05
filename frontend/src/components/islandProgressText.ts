@@ -33,4 +33,4 @@ const jaJP: typeof zhCN = {
   help: '最新の在庫記録から完了数量を計算します。生産中の数量は別に表示し、完了数量には含めません。この表示からゲーム内の在庫確認は実行しません。',
 }
 
-export const islandProgressText = (language: Language) => ({'zh-CN': zhCN, 'zh-MIAO': zhCN, 'zh-TW': zhTW, 'en-US': enUS, 'ja-JP': jaJP})[language]
+export const islandProgressText = (language: Language) => ({'zh-CN': zhCN, 'zh-MIAO': zhCN, 'zh-CN-neko': zhCN, 'zh-TW': zhTW, 'en-US': enUS, 'ja-JP': jaJP})[language]

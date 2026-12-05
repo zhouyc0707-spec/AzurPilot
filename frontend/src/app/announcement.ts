@@ -2,10 +2,11 @@
  * @fileoverview 系统公告拉取、未读状态管理与轮询订阅。
  */
 
-import { useCallback, useEffect, useSyncExternalStore } from 'react'
+import { useCallback, useEffect, useRef, useSyncExternalStore } from 'react'
 import { api } from '../api/client'
 import type { Announcement } from '../api/types'
 import { useConnection } from './context'
+import { usePageRead } from './usePageRead'
 
 const READ_KEY = 'azurpilot.announcement.last-read-id'
 
@@ -14,6 +15,7 @@ interface AnnouncementStoreState {
   data: Announcement | null
   /** 是否正在拉取公告。 */
   loading: boolean
+  ready: boolean
   /** 最近一次拉取失败的信息，成功后清空。 */
   error: string
   /** 当前已读的公告 ID。 */
@@ -24,14 +26,13 @@ interface AnnouncementStoreState {
 let storeState: AnnouncementStoreState = {
   data: null,
   loading: false,
+  ready: false,
   error: '',
   lastReadId: readStoredId(),
 }
 
 const listeners = new Set<() => void>()
 let inFlight: Promise<void> | undefined
-let pollingConsumers = 0
-let pollingTimer: ReturnType<typeof setInterval> | undefined
 
 function notifyListeners() {
   listeners.forEach(fn => fn())
@@ -64,14 +65,18 @@ export function getAnnouncementSnapshot(): AnnouncementStoreState {
   return storeState
 }
 
+let refreshOwner: ((force: boolean) => Promise<void>) | undefined
+const pollAnnouncement = () => 120_000
+
 export function fetchAnnouncement(force = false): Promise<void> {
   // 外壳、主页与公告页共享同一请求；手动刷新也复用正在进行的查询。
   if (inFlight) return inFlight
   storeState = { ...storeState, loading: true }
-  inFlight = Promise.resolve().then(() => api.request('announcement.get', { force })).then(result => {
+  inFlight = api.request('announcement.get', { force }).then(result => {
     storeState = {
       ...storeState,
       data: result,
+      ready: true,
       loading: false,
       error: '',
       lastReadId: readStoredId(),
@@ -90,20 +95,6 @@ export function fetchAnnouncement(force = false): Promise<void> {
   return inFlight
 }
 
-/** 只由首个已连接的使用者启动轮询，最后一个退出时清理。 */
-function retainPolling() {
-  if (pollingConsumers++ === 0) {
-    void fetchAnnouncement(false)
-    pollingTimer = setInterval(() => { void fetchAnnouncement(false) }, 120_000)
-  }
-  return () => {
-    if (--pollingConsumers === 0) {
-      clearInterval(pollingTimer)
-      pollingTimer = undefined
-    }
-  }
-}
-
 export function markAnnouncementAsRead() {
   const currentId = storeState.data?.announcementId
   if (currentId) {
@@ -116,37 +107,35 @@ export function markAnnouncementAsRead() {
   }
 }
 
-/**
- * 订阅系统公告并管理未读状态。
- *
- * 连接就绪后拉取一次并转入每 2 分钟的轮询，`refresh` 可强制重新拉取。
- * @returns 公告数据、加载状态、错误、未读状态及读写操作。
- */
-export function useAnnouncement() {
+/** Own the shared announcement read once, at the application level. */
+export function useAnnouncementOwner() {
   const connection = useConnection()
-  const state = useSyncExternalStore(subscribeAnnouncement, getAnnouncementSnapshot, getAnnouncementSnapshot)
+  const forceNext = useRef(false)
+  const load = useCallback(async () => {
+    const force = forceNext.current
+    forceNext.current = false
+    await fetchAnnouncement(force)
+    if (storeState.error) throw new Error(storeState.error)
+    return storeState.data
+  }, [])
+  const {reloadAndWait} = usePageRead('announcement', connection === 'ready', load, pollAnnouncement)
 
   useEffect(() => {
     if (connection !== 'ready') return
-    return retainPolling()
-  }, [connection])
-
-  const refresh = useCallback(async (force = true) => {
-    if (connection === 'ready') {
-      await fetchAnnouncement(force)
+    const refresh = async (force: boolean) => {
+      forceNext.current ||= force
+      try { await reloadAndWait() } catch { /* Read errors are exposed through the store. */ }
     }
-  }, [connection])
+    refreshOwner = refresh
+    return () => { if (refreshOwner === refresh) refreshOwner = undefined; forceNext.current = false }
+  }, [connection, reloadAndWait])
+  return useAnnouncement()
+}
 
-  const unread = Boolean(
-    state.data?.announcementId && state.data.announcementId !== state.lastReadId
-  )
-
-  return {
-    data: state.data,
-    loading: state.loading,
-    error: state.error,
-    unread,
-    refresh,
-    markAsRead: markAnnouncementAsRead,
-  }
+/** Subscribe to the shared announcement read and unread state. */
+export function useAnnouncement() {
+  const state = useSyncExternalStore(subscribeAnnouncement, getAnnouncementSnapshot, getAnnouncementSnapshot)
+  const refresh = useCallback(async (force = true) => { await refreshOwner?.(force) }, [])
+  const unread = Boolean(state.data?.announcementId && state.data.announcementId !== state.lastReadId)
+  return {...state, unread, refresh, markAsRead: markAnnouncementAsRead}
 }

@@ -33,7 +33,7 @@ const mockSchema: Schema = {
 const mockTranslations: Record<string, string> = {
   'Menu.Alas.name': '系统',
   'Menu.Farm.name': '出击',
-  'Menu.FleetManagement.name': '舰队管理',
+  'Menu.FleetManagement.name': '舰队',
   'Task.FleetInfo.name': '舰队信息',
   'Task.Alas.name': '系统设置',
   'Task.General.name': '通用设置',
@@ -84,7 +84,7 @@ function render(path: string, props: {defaultOpenKey?: string; isDesktop?: boole
 }
 
 describe('TaskNav 导航组件', () => {
-  it.each((['legacy-light', 'legacy-dark', 'light'] as Theme[]).flatMap(theme =>
+  it.each((['legacy-light', 'legacy-dark'] as Theme[]).flatMap(theme =>
     ['FleetAnalysis', 'FleetSwitch'].map(task => [theme, task] as const)))('在 %s 主题的 %s 页面保留舰队管理入口及分组高亮', (theme, task) => {
     const html = render(`/i/default/task/${task}`, {defaultOpenKey: 'FleetManagement'}, theme)
     expect(html).toContain('舰队管理')
@@ -103,6 +103,14 @@ describe('TaskNav 导航组件', () => {
     expect(html).not.toContain('Task.FleetTechnology.name')
   })
 
+  it.each(['modern-light', 'modern-dark'] as Theme[])('在 %s 主题中将舰队功能从任务树移至统一页面', theme => {
+    const html = render('/i/default/fleet', {}, theme)
+    expect(html).not.toContain('task-group-FleetManagement')
+    expect(html).not.toContain('href="/i/default/task/FleetSwitch"')
+    expect(html).not.toContain('href="/i/default/task/FleetAnalysis"')
+    expect(html).toContain('task-search')
+  })
+
   it('渲染一级分组按钮，未展开时不下发具体任务', () => {
     const html = render('/i/default/overview')
 
@@ -117,6 +125,7 @@ describe('TaskNav 导航组件', () => {
     expect(html).toContain('aria-haspopup="menu"')
     expect(html).toContain('系统')
     expect(html).toContain('出击')
+    expect(html).not.toContain('task-group-FleetManagement')
 
     // 桌面子菜单仅在展开时渲染，不把任务塞入一级分类列表。
     expect(html).not.toContain('task-submenu-list')

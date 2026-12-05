@@ -2,15 +2,18 @@
  * @fileoverview 系统版本更新与 Git 提交历史检查页面。
  */
 
-import { useEffect, useState } from 'react'
-import { useOutletContext } from 'react-router-dom'
-import { ArrowDown, ArrowUp, Check, CircleAlert, Copy, Download, GitBranch, GitCommitHorizontal, Power, RefreshCw, TriangleAlert, X } from 'lucide-react'
+import { useCallback, useEffect, useState } from 'react'
+import { useNavigate, useOutletContext } from 'react-router-dom'
+import { ArrowDown, ArrowUp, Check, CircleAlert, Copy, Download, ExternalLink, GitBranch, GitCommitHorizontal, Power, RefreshCw, Settings, TriangleAlert, X } from 'lucide-react'
 import { api } from '../api/client'
-import type { CommitHistory } from '../api/types'
 import type { UpdaterState } from '../app/updater'
 import { useApp, useConnection } from '../app/context'
-import { ActionGroup, Empty, ErrorBox, Loading, Modal } from '../components/ui'
+import { usePageRead } from '../app/usePageRead'
+import { ActionGroup, Empty, Modal, PageTitle, Panel, PanelBody, PanelHeading } from '../components/ui'
+import { LoadBoundary } from '../components/ui/load-boundary'
+import { Switch } from './settings-ui/switch'
 import { localeForLanguage, type UiKey } from '../i18n'
+import {FleetVirtualList} from './FleetVirtualViews'
 import './Updater.css'
 
 /** 后端更新状态字符串 → 界面文案键；'run update' 与 apply 共用一条文案。 */
@@ -25,28 +28,33 @@ const states: Record<string, UiKey> = {idle: 'updater.state.idle', android: 'upd
  */
 export function Updater() {
   const {data, error: statusError, refresh} = useOutletContext<UpdaterState>()
-  const {ui, language} = useApp()
+  const {ui} = useApp()
+  const navigate = useNavigate()
   const connection = useConnection()
-  const [history, setHistory] = useState<CommitHistory>()
-  const [offset, setOffset] = useState(0)
-  const [loading, setLoading] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const [notice, setNotice] = useState('')
-  const [retry, setRetry] = useState(0)
   const [confirmMismatch, setConfirmMismatch] = useState(false)
   const [copiedSha, setCopiedSha] = useState('')
-  const local = data?.localHead, upstream = data?.upstreamHead
-  useEffect(() => {setOffset(0)}, [local, upstream])
+  const [mcEnabled, setMcEnabled] = useState(Boolean(data?.mirrorChyanEnabled))
+  const [mcSaving, setMcSaving] = useState(false)
   useEffect(() => {
-    if (connection !== 'ready' || local === undefined || data?.managedByAndroid) return
-    let active = true
-    setLoading(true); setError('')
-    void api.request('updater.commits', {offset, limit: 50}).then(value => {
-      if (active) setHistory(value)
-    }).catch(error => {if (active) setError(error.message)}).finally(() => {if (active) setLoading(false)})
-    return () => {active = false}
-  }, [connection, data?.managedByAndroid, local, upstream, offset, retry])
+    if (data?.mirrorChyanEnabled !== undefined) setMcEnabled(data.mirrorChyanEnabled)
+  }, [data?.mirrorChyanEnabled])
+  const local = data?.localHead, upstream = data?.upstreamHead
+  async function toggleMirrorChyan(nextEnabled: boolean) {
+    setMcEnabled(nextEnabled)
+    setMcSaving(true); setError('')
+    try {
+      await api.request('settings.patch', {values: {UseMirrorChyan: nextEnabled}})
+      refresh()
+    } catch (err) {
+      setMcEnabled(!nextEnabled)
+      setError((err as Error).message)
+    } finally {
+      setMcSaving(false)
+    }
+  }
   async function act(method: 'updater.fetch' | 'updater.apply' | 'updater.cancel') {
     setBusy(true); setError('')
     try {await api.request(method, {}); refresh()}
@@ -67,9 +75,9 @@ export function Updater() {
     setCopiedSha(sha)
     window.setTimeout(() => setCopiedSha(value => value === sha ? '' : value), 1500)
   }
-  // SHA 不匹配时更新会重置掉本地独有的提交，先弹窗确认再执行。
+  // SHA 不匹配时更新会重置掉本地独有的提交，先弹窗确认再执行（Mirror 酱模式不弹窗）。
   function requestUpdate() {
-    if (data?.shaMismatch) setConfirmMismatch(true)
+    if (data?.shaMismatch && !data?.mirrorChyanEnabled) setConfirmMismatch(true)
     else void act('updater.apply')
   }
   const disabled = busy || connection !== 'ready' || !data || data.busy
@@ -77,7 +85,7 @@ export function Updater() {
   const statusLabel = !local || !upstream ? ui('updater.noVersion') : data?.state === 'failed' ? ui('updater.state.failed') : data?.available && !data.busy ? ui('updater.state.available') : stateLabel ? ui(stateLabel) : data?.state
   return <div className="settings-page">
     {!data?.managedByAndroid && <header className="updater-head">
-      <h1 className="sr-only">{ui('nav.updater')}</h1>
+      <PageTitle title={ui('nav.updater')} placement="screen-reader"/>
       {data && <span className={`updater-head-summary${data.available && !data.busy ? ' update-available' : ''}`}><GitBranch size={14}/>{statusLabel}</span>}
       <ActionGroup>
         <button className="button secondary" disabled={disabled} onClick={() => void act('updater.fetch')}><RefreshCw size={16} className={data?.state === 'fetch' || data?.state === 'checking' ? 'spin' : ''}/>{ui('updater.fetch')}</button>
@@ -86,20 +94,20 @@ export function Updater() {
       </ActionGroup>
     </header>}
     {notice && <p className="muted" role="status">{notice}</p>}
-    {(error || statusError || data?.error) && <ErrorBox message={error || statusError || data?.error || ''} retry={() => {refresh(); setRetry(value => value + 1)}}/>}
-    {!data ? <Loading/> : <>
-      {data.managedByAndroid && <section className="panel config-group"><p className="panel-note">{ui('updater.androidManaged')}</p></section>}
+    <LoadBoundary ready={!!data} error={error || statusError || data?.error} retry={refresh}>
+    {data && <>
+      {data.managedByAndroid && <Panel compact><p className="panel-note">{ui('updater.androidManaged')}</p></Panel>}
       <div className="head-grid">
         {[
           {label: ui('updater.localHead'), sha: local, isLocal: true},
           {label: ui('updater.upstreamHead'), sha: upstream, isLocal: false},
-        ].map(({label, sha, isLocal}) => <section className="panel config-group head-card" key={label}>
+        ].map(({label, sha, isLocal}) => <Panel compact className="head-card" key={label}>
           <div className="panel-heading">
             <div><h2 role="heading" aria-level={2}>{label}</h2></div>
             {isLocal && <div className="update-summary">
               <span className={data.available ? 'update-available' : ''}>{data.busy ? <RefreshCw size={15} className="spin"/> : data.state === 'failed' || !upstream ? <CircleAlert size={15}/> : <Check size={15}/>} {statusLabel}</span>
-              {data.ahead > 0 && <span title={ui('updater.localAhead')}><ArrowUp size={14}/>{data.ahead}</span>}
-              {data.behind > 0 && <span title={ui('updater.localBehind')}><ArrowDown size={14}/>{data.behind}</span>}
+              {!data.mirrorChyanEnabled && data.ahead > 0 && <span title={ui('updater.localAhead')}><ArrowUp size={14}/>{data.ahead}</span>}
+              {!data.mirrorChyanEnabled && data.behind > 0 && <span title={ui('updater.localBehind')}><ArrowDown size={14}/>{data.behind}</span>}
             </div>}
           </div>
           <div className="head-sha-row">
@@ -108,21 +116,25 @@ export function Updater() {
               {copiedSha === sha ? <Check size={14}/> : <Copy size={14}/>}
             </button>}
           </div>
-        </section>)}
+        </Panel>)}
       </div>
-      {data.shaMismatch ? <p className="mismatch-note" role="alert"><TriangleAlert size={15}/><span>{ui('updater.shaMismatch.banner')}</span></p>
-        : data.ahead > 0 && <p className="muted">{ui('updater.aheadCommits', {count: data.ahead})}</p>}
-      {!data.managedByAndroid && <section className="panel commit-panel"><div className="panel-heading"><div><GitCommitHorizontal size={18}/><h2>{ui('updater.commits')}</h2><span className="count-badge">{history?.total ?? '—'}</span></div>
-        <div className="branch-summary"><GitBranch size={16}/><span>{data.branch}</span></div>
-      </div>
-        {loading ? <Loading/> : history?.entries.length ? <div className="commit-list">{history.entries.map(commit => <article className="commit-row" key={commit.sha}>
-          <GitCommitHorizontal className="commit-node" size={18}/><div className="commit-detail"><div className="commit-subject">{commit.message.split('\n')[0]}{commit.sha === local && <span className="commit-ref local">{ui('updater.localHead')}</span>}{commit.sha === upstream && <span className="commit-ref upstream">{ui('updater.upstreamHead')}</span>}</div>
-          {commit.message.includes('\n') && <details><summary>{ui('updater.expandDetails')}</summary><pre>{commit.message.slice(commit.message.indexOf('\n')).trim()}</pre></details>}
-          <div className="commit-meta"><span>{commit.author}</span><time dateTime={commit.date}>{new Date(commit.date).toLocaleString(localeForLanguage(language))}</time></div></div>
-          <code className="commit-sha-chip" title={commit.sha}>{commit.sha.slice(0, 7)}</code>
-        </article>)}</div> : <Empty title={ui('updater.noCommits')}/>}
-        <div className="commit-pagination"><span>{history?.total ? `${offset + 1}–${Math.min(offset + 50, history.total)} / ${history.total}` : '0'}</span><button className="button" disabled={loading || offset === 0} onClick={() => setOffset(value => Math.max(0, value - 50))}>{ui('common.previous')}</button><button className="button" disabled={loading || !history?.hasMore} onClick={() => setOffset(value => value + 50)}>{ui('common.next')}</button></div>
-      </section>}
+      {!data.mirrorChyanEnabled && (data.shaMismatch ? <p className="mismatch-note" role="alert"><TriangleAlert size={15}/><span>{ui('updater.shaMismatch.banner')}</span></p>
+        : data.ahead > 0 && <p className="muted">{ui('updater.aheadCommits', {count: data.ahead})}</p>)}
+      {!data.managedByAndroid && <Panel className="mirrorchyan-panel">
+        <PanelHeading
+          title={ui('updater.mirrorchyan.title')}
+          actions={<div className="mirrorchyan-head-actions">
+            <a className="mirrorchyan-link" href="https://mirrorchyan.com?source=azurpilot_updater" target="_blank" rel="noreferrer">{ui('updater.mirrorchyan.getCdk')}<ExternalLink size={12}/></a>
+            <Switch aria-label={ui('updater.mirrorchyan.title')} checked={mcEnabled} disabled={mcSaving || connection !== 'ready'} onCheckedChange={next => void toggleMirrorChyan(next)}/>
+          </div>}
+        />
+        <PanelBody className="mirrorchyan-body">
+          <div className="mirrorchyan-row">
+            <button type="button" className="button secondary" onClick={() => navigate('/settings')}><Settings size={14}/>{ui('updater.mirrorchyan.openSettings')}</button>
+          </div>
+        </PanelBody>
+      </Panel>}
+      {!data.managedByAndroid && !data.mirrorChyanEnabled && <CommitList key={JSON.stringify([local, upstream])} local={local} upstream={upstream} branch={data.branch}/>}
       {confirmMismatch && <Modal title={ui('updater.shaMismatch.title')} onClose={() => setConfirmMismatch(false)}>
         <p>{ui('updater.shaMismatch.body', {count: data?.ahead ?? 0})}</p>
         <ul className="mismatch-reasons">
@@ -134,6 +146,31 @@ export function Updater() {
           <button className="button primary" disabled={busy} onClick={() => {setConfirmMismatch(false); void act('updater.apply')}}>{ui('updater.shaMismatch.confirm')}</button>
         </div>
       </Modal>}
-    </>}
+    </>}</LoadBoundary>
   </div>
+}
+
+function CommitList({local, upstream, branch}: {local?: string | null; upstream?: string | null; branch: string}) {
+  const {ui, language} = useApp()
+  const connection = useConnection()
+  const [offset, setOffset] = useState(0)
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const load = useCallback(() => api.request('updater.commits', {offset, limit: 50}), [offset])
+  const {data: history, ready, error, busy, reload} = usePageRead(String(offset), connection === 'ready' && local !== undefined, load)
+  return <Panel className="commit-panel">
+    <PanelHeading icon={<GitCommitHorizontal size={18}/>} title={ui('updater.commits')} actions={<div className="branch-summary"><span className="count-badge">{history?.total ?? '—'}</span><GitBranch size={16}/><span>{branch}</span></div>}/>
+    <LoadBoundary ready={ready} error={error} retry={reload}>
+        {history?.entries.length ? <div className="commit-list"><FleetVirtualList items={history.entries} getKey={commit => commit.sha}
+          resetKey={String(offset)} label={ui('updater.commits')} rowHeight={82} renderItem={commit => <article className="commit-row" key={commit.sha}>
+          <GitCommitHorizontal className="commit-node" size={18}/><div className="commit-detail"><div className="commit-subject">{commit.message.split('\n')[0]}{commit.sha === local && <span className="commit-ref local">{ui('updater.localHead')}</span>}{commit.sha === upstream && <span className="commit-ref upstream">{ui('updater.upstreamHead')}</span>}</div>
+          {commit.message.includes('\n') && <details open={expanded[commit.sha] ?? false} onToggle={event => {
+            const open = event.currentTarget.open
+            setExpanded(current => Boolean(current[commit.sha]) === open ? current : {...current, [commit.sha]: open})
+          }}><summary>{ui('updater.expandDetails')}</summary><pre>{commit.message.slice(commit.message.indexOf('\n')).trim()}</pre></details>}
+          <div className="commit-meta"><span>{commit.author}</span><time dateTime={commit.date}>{new Date(commit.date).toLocaleString(localeForLanguage(language))}</time></div></div>
+          <code className="commit-sha-chip" title={commit.sha}>{commit.sha.slice(0, 7)}</code>
+        </article>}/></div> : <Empty title={ui('updater.noCommits')}/>}
+        <div className="commit-pagination"><span>{history?.total ? `${offset + 1}–${Math.min(offset + 50, history.total)} / ${history.total}` : '0'}</span><button className="button" disabled={busy || offset === 0} onClick={() => setOffset(value => Math.max(0, value - 50))}>{ui('common.previous')}</button><button className="button" disabled={busy || !history?.hasMore} onClick={() => setOffset(value => value + 50)}>{ui('common.next')}</button></div>
+    </LoadBoundary>
+  </Panel>
 }

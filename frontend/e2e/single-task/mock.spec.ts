@@ -98,7 +98,7 @@ test('单次执行自然完成后自动恢复按钮，不接着启动其他任�
 test('独立工具保持原停止方式，不能冒充队列单次运行', async ({page}) => {
   const actions: string[] = []
   await page.addInitScript(() => {
-    localStorage.setItem('azurpilot.theme', 'light')
+    localStorage.setItem('azurpilot.theme', 'legacy-light')
     localStorage.setItem('azurpilot.language', 'zh-CN')
   })
   await page.routeWebSocket(/\/api\/v1\/ws(?:\?.*)?$/, socket => {

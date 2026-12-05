@@ -70,58 +70,6 @@ describe('公告请求与共享轮询', () => {
     expect(hooks.request).toHaveBeenCalledTimes(2)
   })
 
-  it('外壳与多个页面只有一个轮询，部分卸载或切页不重复首查', async () => {
-    store.useAnnouncement()
-    store.useAnnouncement()
-    await store.fetchAnnouncement()
-    expect(hooks.request).toHaveBeenCalledTimes(1)
-    expect(vi.getTimerCount()).toBe(1)
-    unmount(1)
-    store.useAnnouncement()
-    await Promise.resolve()
-    expect(hooks.request).toHaveBeenCalledTimes(1)
-    await vi.advanceTimersByTimeAsync(120_000)
-    expect(hooks.request).toHaveBeenCalledTimes(2)
-    unmount(0)
-    expect(vi.getTimerCount()).toBe(1)
-    unmount(2)
-    expect(vi.getTimerCount()).toBe(0)
-    await vi.advanceTimersByTimeAsync(240_000)
-    expect(hooks.request).toHaveBeenCalledTimes(2)
-  })
-
-  it('慢请求跨过轮询时不重复发送', async () => {
-    const pending = deferred<Announcement | null>()
-    hooks.request.mockReturnValueOnce(pending.promise)
-    store.useAnnouncement()
-    await vi.advanceTimersByTimeAsync(240_000)
-    expect(hooks.request).toHaveBeenCalledTimes(1)
-    pending.resolve(announcement)
-    await store.fetchAnnouncement()
-    await vi.advanceTimersByTimeAsync(120_000)
-    expect(hooks.request).toHaveBeenCalledTimes(2)
-  })
-
-  it('断线停止轮询，重连时重新读取且仍只有一个定时器', async () => {
-    store.useAnnouncement()
-    store.useAnnouncement()
-    await store.fetchAnnouncement()
-    hooks.connection = 'offline'
-    unmount(0)
-    unmount(1)
-    const offline = store.useAnnouncement()
-    await offline.refresh()
-    await vi.advanceTimersByTimeAsync(240_000)
-    expect(hooks.request).toHaveBeenCalledTimes(1)
-    expect(vi.getTimerCount()).toBe(0)
-    hooks.connection = 'ready'
-    store.useAnnouncement()
-    store.useAnnouncement()
-    await store.fetchAnnouncement()
-    expect(hooks.request).toHaveBeenCalledTimes(2)
-    expect(vi.getTimerCount()).toBe(1)
-  })
-
   it('失败保留旧公告，结束加载状态并允许后续重试', async () => {
     await store.fetchAnnouncement()
     hooks.request.mockRejectedValueOnce(new Error('连接已断开'))

@@ -2,13 +2,17 @@
  * @fileoverview 指挥喵评分结果详情与洗点推荐面板组件。
  */
 
-import { useEffect, useId, useRef, useState } from 'react'
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react'
 import { Cat, ChevronDown, ChevronUp, FileText, PawPrint, RefreshCw, Sparkles, Trash2, TriangleAlert } from 'lucide-react'
 import { ApiError, api } from '../api/client'
 import type { MeowfficerAdvice, MeowfficerCat, MeowfficerLockAction, MeowfficerRubric, MeowfficerScoreReport, MeowfficerTalent } from '../api/types'
 import { useApp, useConnection } from '../app/context'
-import { Empty, ErrorBox, Loading, Modal } from './ui'
-import { createMeowfficerReportLoader, sameMeowfficerReport } from './meowfficerReportLoader'
+import { Empty, ErrorBox, Modal, Panel, PanelHeading } from './ui'
+import {LoadBoundary} from './ui/load-boundary'
+import {usePageRead} from '../app/usePageRead'
+import {FleetVirtualList} from '../pages/FleetVirtualViews'
+import './MeowfficerScorePanel.css'
+import { sameMeowfficerReport } from './meowfficerReportLoader'
 
 /** 档位文案由后端按攻略口径给出（中文），这里只按关键词上色，未知档位走中性样式。 */
 const tierStyles: [string, string][] = [
@@ -89,6 +93,7 @@ function RubricDetail({rubric}: {rubric: MeowfficerRubric}) {
 
 /** 页面可见时，每秒读取逐只生成的报告；慢请求完成前不会叠加请求。 */
 const AUTO_REFRESH_INTERVAL = 1000
+const reportPollInterval = () => AUTO_REFRESH_INTERVAL
 
 /**
  * 洗点推荐。配色由后端的 verdict 决定，文案（含成本）全部由后端给出：
@@ -106,7 +111,7 @@ function AdviceBlock({advice}: {advice: MeowfficerAdvice}) {
   </div>
 }
 
-function CatCard({cat}: {cat: MeowfficerCat}) {
+function CatCard({cat, expanded, setExpanded}: {cat: MeowfficerCat; expanded: boolean; setExpanded: (open: boolean) => void}) {
   const {ui} = useApp()
   const talents = cat.talents ?? []
   const rubrics = cat.rubrics ?? []
@@ -135,7 +140,7 @@ function CatCard({cat}: {cat: MeowfficerCat}) {
     </div>}
     {primary && <div className="meow-primary"><RubricDetail rubric={primary}/></div>}
     {cat.advice && <AdviceBlock advice={cat.advice}/>}
-    {!!others.length && <details className="meow-others">
+    {!!others.length && <details className="meow-others" open={expanded} onToggle={event => setExpanded(event.currentTarget.open)}>
       <summary><ChevronDown size={14}/>{ui('meow.otherRubrics', {count: others.length})}</summary>
       <div className="meow-others-body">{others.map(rubric => <div className="meow-rubric-minor" key={rubric.key ?? rubric.label}>
         <div className="meow-rubric-head">
@@ -156,9 +161,14 @@ function CatCard({cat}: {cat: MeowfficerCat}) {
 
 /** 报告列表本体，与取数逻辑分开，便于单独渲染检查。 */
 export function MeowfficerScoreList({report}: {report: MeowfficerScoreReport}) {
+  const {ui} = useApp()
+  const [expanded, setExpanded] = useState<Record<string, boolean>>({})
+  const items = useMemo(() => report.cats.map((cat, index) => ({cat, id: `${index}-${cat.cat}`})), [report.cats])
   return <>
     {!!report.lockActions?.length && <LockActions actions={report.lockActions}/>}
-    {!!report.cats.length && <div className="meow-cats">{report.cats.map((cat, index) => <CatCard key={`${index}-${cat.cat}`} cat={cat}/>)}</div>}
+    {!!items.length && <div className="meow-cats"><FleetVirtualList items={items} getKey={item => item.id} label={ui('meow.title')}
+    rowHeight={240} gap={14} renderItem={({id, cat}) => <CatCard key={id} cat={cat} expanded={expanded[id] ?? false}
+      setExpanded={open => setExpanded(current => Boolean(current[id]) === open ? current : {...current, [id]: open})}/>}/></div>}
   </>
 }
 
@@ -192,76 +202,51 @@ function LockActions({actions}: {actions: MeowfficerLockAction[]}) {
 export function MeowfficerScorePanel({instance}: {instance: string}) {
   const {ui} = useApp()
   const connection = useConnection()
-  const [report, setReport] = useState<MeowfficerScoreReport>()
-  const [missing, setMissing] = useState(false)
-  const [error, setError] = useState('')
-  const [refreshing, setRefreshing] = useState(false)
+  const [actionError, setActionError] = useState('')
   const [confirmClear, setConfirmClear] = useState(false)
   const [clearing, setClearing] = useState(false)
-  // 默认收起长报告，让下方日志与运行入口保持紧凑；取数更新不改变用户的展开选择。
   const [collapsed, setCollapsed] = useState(true)
   const reportBodyId = useId()
-  const loaderRef = useRef<ReturnType<typeof createMeowfficerReportLoader> | undefined>(undefined)
-
-  useEffect(() => {
-    setReport(undefined); setMissing(false); setError('')
-  }, [instance])
-
-  useEffect(() => {
-    // 重连会更换取数器，旧清空请求不再负责新连接的按钮状态。
-    setConfirmClear(false); setClearing(false); setRefreshing(false)
-  }, [connection, instance])
-
-  useEffect(() => {
-    if (connection !== 'ready') return
-    const loader = createMeowfficerReportLoader(
-      () => api.request('meowfficer.scoreReport', {instance, limit: 500}),
-      {
-        onReport: value => {
-          setMissing(false); setError('')
-          setReport(previous => previous && sameMeowfficerReport(previous, value) ? previous : value)
-        },
-        onError: (error, explicit) => {
-          // 任务尚未生成报告或报告被清空都属于正常空状态；后台网络失败保留现有内容。
-          if (error instanceof ApiError && error.code === 'NOT_FOUND') {
-            setReport(undefined); setMissing(true); setError('')
-          } else if (explicit) setError(error instanceof Error ? error.message : String(error))
-        },
-        onRefreshing: setRefreshing,
-      },
-    )
-    loaderRef.current = loader
-    void loader.refresh()
-    const timer = setInterval(() => {
-      if (document.visibilityState !== 'visible') return
-      void loader.poll()
-
-    }, AUTO_REFRESH_INTERVAL)
-    return () => {
-      loader.stop(); clearInterval(timer)
-      if (loaderRef.current === loader) loaderRef.current = undefined
+  const scope = useMemo(() => ({instance, connection}), [instance, connection])
+  const activeScope = useRef(scope)
+  activeScope.current = scope
+  const clearingNow = useRef(false)
+  const canPoll = useCallback(() => !clearingNow.current && document.visibilityState === 'visible', [])
+  const load = useCallback(async (previous: MeowfficerScoreReport | null | undefined) => {
+    try {
+      const value = await api.request('meowfficer.scoreReport', {instance, limit: 500})
+      return previous && sameMeowfficerReport(previous, value) ? previous : value
     }
-  }, [connection, instance])
+    catch (error) {
+      if (error instanceof ApiError && error.code === 'NOT_FOUND') return null
+      throw error
+    }
+  }, [instance])
+  const {data: report, ready, error, busy, reload, setData, invalidate} = usePageRead(
+    instance, connection === 'ready', load, reportPollInterval, {when: canPoll, silent: true},
+  )
 
-  function refresh() {void loaderRef.current?.refresh()}
+  useEffect(() => {
+    clearingNow.current = false
+    setClearing(false); setConfirmClear(false); setActionError('')
+  }, [scope])
 
-  /** 清空报告：三份产物都由后端删掉，成功后本地直接切回空状态，不必再请求一次。 */
   async function clearReport() {
-    const loader = loaderRef.current
-    if (!loader) return
-    // 先阻止在途取数回写，清空成功后的页面不能被旧响应恢复。
-    loader.pause()
-    setClearing(true)
+    clearingNow.current = true
+    invalidate()
+    setClearing(true); setActionError('')
     try {
       await api.request('meowfficer.clearReport', {instance})
-      if (loaderRef.current !== loader) return
+      if (activeScope.current !== scope) return
       setConfirmClear(false)
-      setReport(undefined); setMissing(true); setError('')
+      setData(null)
     } catch (error) {
-      if (loaderRef.current === loader) setError(error instanceof Error ? error.message : String(error))
+      if (activeScope.current === scope) setActionError(error instanceof Error ? error.message : String(error))
     } finally {
-      loader.resume()
-      if (loaderRef.current === loader) setClearing(false)
+      if (activeScope.current === scope) {
+        clearingNow.current = false
+        setClearing(false)
+      }
     }
   }
 
@@ -272,16 +257,14 @@ export function MeowfficerScorePanel({instance}: {instance: string}) {
   const hasRecords = !!report && (!!report.cats.length || !!report.lockActions?.length)
   const hasReport = hasRecords || (report?.scannedCount ?? 0) > 0
   return <>
-    <section className="panel meow-panel" aria-label={ui('meow.title')}>
-    <div className="panel-heading">
-      <div><PawPrint size={18}/><h2>{ui('meow.title')}</h2></div>
-      <div className="meow-panel-actions">
+    <Panel className="meow-panel" aria-label={ui('meow.title')}>
+    <PanelHeading title={ui('meow.title')} icon={<PawPrint size={18}/>} actions={<div className="meow-panel-actions">
         {report && <span className="meow-summary">{scanReport
           ? ui('meow.scanSummary', {scanned: report.scannedCount!, count: report.count, time: report.generatedAt || '—'})
           : report.lockActions?.length
           ? ui('meow.actionSummary', {count: report.cats.length, actions: report.lockActions.length, time: report.generatedAt || '—'})
           : ui('meow.summary', {count: report.cats.length, time: report.generatedAt || '—'})}</span>}
-        {hasRecords && !error && !missing && <button className="button secondary" aria-expanded={!collapsed} aria-controls={reportBodyId}
+        {hasRecords && !error && <button className="button secondary" aria-expanded={!collapsed} aria-controls={reportBodyId}
           onClick={() => setCollapsed(value => !value)}>
           {collapsed ? <ChevronDown size={15}/> : <ChevronUp size={15}/>}
           {ui(collapsed ? 'meow.expandReport' : 'meow.collapseReport')}
@@ -293,18 +276,17 @@ export function MeowfficerScorePanel({instance}: {instance: string}) {
         {hasReport && <button className="button secondary" disabled={connection !== 'ready' || clearing} onClick={() => setConfirmClear(true)}>
           <Trash2 size={15}/>{ui('meow.clear')}
         </button>}
-        <button className="button secondary" disabled={connection !== 'ready' || refreshing || clearing} onClick={refresh}>
-          <RefreshCw size={15}/>{refreshing ? ui('meow.refreshing') : ui('meow.refresh')}
+        <button className="button secondary" disabled={connection !== 'ready' || busy || clearing} onClick={() => reload()}>
+          <RefreshCw size={15}/>{busy ? ui('meow.refreshing') : ui('meow.refresh')}
         </button>
-      </div>
-    </div>
-    {error ? <div className="meow-body"><ErrorBox message={error} retry={refresh}/></div>
-      : missing ? <div className="meow-body">{empty}</div>
-      : !report ? <Loading/>
-      : !hasRecords ? <div className="meow-body">{empty}</div>
-      : <div id={reportBodyId} hidden={collapsed}><MeowfficerScoreList report={report}/></div>}
+      </div>}/>
+    {actionError && <div className="meow-body"><ErrorBox message={actionError}/></div>}
+    <LoadBoundary ready={ready} error={error} retry={reload}>
+      {!report || !hasRecords ? <div className="meow-body">{empty}</div>
+        : <div id={reportBodyId} hidden={collapsed}><MeowfficerScoreList report={report}/></div>}
+    </LoadBoundary>
     <p className="panel-note">{ui('meow.disclaimer')}</p>
-    </section>
+    </Panel>
     {confirmClear && <Modal title={ui('meow.clearTitle')} onClose={() => setConfirmClear(false)}>
       <p>{ui('meow.clearWarning')}</p>
       <button className="button danger" disabled={clearing} onClick={clearReport}>

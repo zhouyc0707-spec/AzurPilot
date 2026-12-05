@@ -138,7 +138,7 @@ LOCAL_TO_ITEM_ID.update({
     'water_chestnut_cake': 4051, 'sugar_tangerine_daifuku': 4052,
     'autumn_chrysanthemum': 4001, 'reed_flower': 4002, 'peanut': 4003, 'matsutake': 4004,
     'pear_seed': 4006, 'persimmon_seed': 4008,
-    'coal': 2700, 'raw_timber': 2800,
+    'Coal': 2700, 'Raw': 2800, 'coal': 2700, 'raw_timber': 2800,
     'catfish': 5002, 'koi_carp': 5003, 'common_carp': 5004,
     'mackerel': 5102, 'tuna': 5103, 'salmon': 5104,
     'red_sea_bream': 5105, 'black_porgy': 5106,

@@ -75,7 +75,7 @@ module/storage/
 | `StorageBox.run()` | `BoxDisassemble` 独立任务（alas.py `box_disassemble`） |
 | `AutoEquip.run()` | `AutoEquip` 独立任务（alas.py `auto_equip`，亦列于 submodule 可用功能） |
 | `FleetManagement.run()` | `FleetScan` 独立任务 |
-| `DockScan.run()` | 心智与科技页面共享的船坞扫描，保留物理同名副本与无科技舰，仅生成待确认差异 |
+| `DockScan.run()` | 国服和国际服的连续船坞扫描，保留物理同名副本。普通扫描生成待确认差异，覆盖扫描须显式开启并确认完整船位 |
 
 共享扫描迁入 `module/retire/dock_scan.py` 后，默认继续要求可靠等级，未知等级三次新帧复读失败即停止。
 顶部及底部确认复用短滑块的连续颜色像素核验，滚动重叠失败时保持当前位置，最多三次新帧复核并保存配对现场；

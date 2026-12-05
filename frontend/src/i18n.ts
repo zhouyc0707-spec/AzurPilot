@@ -13,7 +13,11 @@ import {colorZhCN, colorZhTW, colorEnUS, colorJaJP} from './i18n.colors'
 import {resourceZhCN, resourceZhTW, resourceEnUS, resourceJaJP, resourceZhMiao} from './i18n.resources'
 import {legacyStatsZhCN, legacyStatsZhTW, legacyStatsEnUS, legacyStatsJaJP, legacyStatsZhMiao} from './i18n.legacyStats'
 
-export type Language = 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'zh-MIAO'
+import {warehouseZhCN, warehouseZhTW, warehouseEnUS, warehouseJaJP} from './i18n.warehouse'
+import {priorityZhCN, priorityZhTW, priorityEnUS, priorityJaJP} from './task-priority-i18n'
+import {zhCNNeko} from './i18n.neko'
+
+export type Language = 'zh-CN' | 'zh-TW' | 'en-US' | 'ja-JP' | 'zh-MIAO' | 'zh-CN-neko'
 type TranslationParams = Record<string, string | number>
 
 export const languages: Record<Language, string> = {
@@ -22,9 +26,13 @@ export const languages: Record<Language, string> = {
   'en-US': 'English',
   'ja-JP': '日本語',
   'zh-MIAO': '喵语',
+  'zh-CN-neko': "猫娘语 (ฅ'ω'ฅ)",
 }
 
 const zhCN = {
+  'nav.statisticsLegacy': '资源统计',
+  'nav.fleetLegacy': '舰队管理',
+  'table.horizontalScroll': '横向滚动表格',
   'nav.plugins': "插件",
   'plugins.installed': "已安装插件",
   'plugins.import': "导入 .apu",
@@ -83,12 +91,14 @@ const zhCN = {
   'emulator.readFailed': '最近检测失败，暂无法预计',
   'emulator.readFailedHistory': '最近一次检测失败，显示上次成功检测的结果。',
   'emulator.unavailable': '暂时无法获取检测结果',
+  ...warehouseZhCN,
   ...analysisZhCN,
   ...mindZhCN,
   ...fleetTechZhCN,
   ...rotationZhCN,
   ...trainingZhCN,
   ...equipmentZhCN,
+  ...priorityZhCN,
   'stats.category.storage': '仓库物品',
   'stats.runStorage': '运行仓库统计',
   'stats.storageStarted': '仓库统计已启动，完整扫描完成后更新数量。',
@@ -176,7 +186,7 @@ const zhCN = {
   'nav.skipContent': '跳转到内容', 'island.suspendTitle': '岛屿任务总开关', 'island.suspendHint': '当前有 {count} 个岛屿任务处于启用状态', 'island.suspendAction': '一键关闭全部已启用的岛屿任务', 'island.restoreAction': '恢复被关闭的 {count} 个岛屿任务', 'island.suspendNotice': '已关闭 {count} 个岛屿任务', 'island.restoreNotice': '已恢复 {count} 个岛屿任务', 'island.suspendedList': '已关闭：{tasks}', 'nav.restartService': '重启服务', 'nav.restartServiceHint': '重启 WebUI 服务；正在运行的任务会中断', 'nav.restartConfirmTitle': '重启服务', 'nav.restartConfirmBody': '重启会断开当前连接并中断正在运行的任务，确定继续？', 'nav.restartConfirmAction': '确定重启', 'nav.restartSent': '已发送重启请求，页面稍后自动重连', 'nav.toggleTheme': '切换新旧 UI', 'nav.toggleThemeToLegacy': '点击切换到旧版界面', 'nav.toggleThemeToNew': '点击切换到新版界面',
   'nav.home': '主页',
   'nav.overview': '运行总览',
-  'nav.statistics': '资源统计',
+  'nav.statistics': '统计',
   'nav.schedulerProgram': '自定义调度',
   'nav.updater': '更新器',
   'nav.interface': '界面设置',
@@ -353,7 +363,7 @@ const zhCN = {
   'fleet.title': '第 {number} 舰队',
   'fleet.vanguard': '先锋舰队',
   'fleet.main': '主力舰队',
-  'fleet.submarine': '潜艇舰队',
+  'fleet.submarine': '潜艇舰队', 'fleet.surface': '水面舰队',
   'fleet.noRecord': '暂无记录',
   'fleet.emotion': '心情 {value}', 'fleet.unknown': '未知',
   'fleet.slot': '舰位 {number}', 'fleet.updateEmotion': '扫描时更新心情',
@@ -621,9 +631,18 @@ const zhCN = {
   'updater.expandDetails': '展开详情',
   'updater.noCommits': '暂无提交记录',
   'updater.androidManaged': 'Android 版会在 App 启动时检查整包更新，源码、前端和兼容清单将一同切换。请完全退出并重新打开 App 以检查更新。',
+  'updater.mirrorchyan.title': 'Mirror 酱更新',
+  'updater.mirrorchyan.badge': '推荐',
+  'updater.mirrorchyan.toggle': '启用',
+  'updater.mirrorchyan.cdkPlaceholder': '输入 Mirror 酱 CDK',
+  'updater.mirrorchyan.cdkSaved': '已配置 CDK（留空保持不变）',
+  'updater.mirrorchyan.getCdk': '获取 CDK',
+  'updater.mirrorchyan.save': '保存',
+  'updater.mirrorchyan.saved': '已保存',
+  'updater.mirrorchyan.openSettings': '配置 CDK',
   'edit.draftReadError': '浏览器草稿无法读取，请保持页面打开直到保存完成。',
   'edit.draftPersistError': '浏览器无法保留草稿，请保持页面打开直到保存完成。',
-  'edit.unsaved': '配置尚未全部保存，请先修正错误或等待连接恢复。',
+  'edit.conflict': '配置已在其他位置更改。草稿仍保留，请重新加载后重新编辑。', 'edit.reloadDiscard': '放弃草稿并重新加载', 'edit.unsaved': '配置尚未全部保存，请先修正错误或等待连接恢复。',
   'edit.invalidNumber': '请输入完整、有效的数字。',
   'edit.invalidInteger': '请输入有效整数。',
   'edit.numberOutOfRange': '数字超出可精确表示的范围。',
@@ -708,6 +727,10 @@ export type UiKey = keyof typeof zhCN
 export type UiTranslator = (key: UiKey, params?: TranslationParams) => string
 
 const enUS: Record<UiKey, string> = {
+  'nav.statisticsLegacy': 'Statistics',
+  'nav.fleetLegacy': 'Fleet Management',
+  'task.toolCanRun': 'Use the button above to run the tool.',
+  'table.horizontalScroll': 'Scroll table horizontally',
   'nav.plugins': "Plugins",
   'plugins.installed': "Installed plugins",
   'plugins.import': "Import .apu",
@@ -787,12 +810,14 @@ const enUS: Record<UiKey, string> = {
   'emulator.readFailedHistory': 'The latest check failed. Showing the last successful reading.',
   'emulator.unavailable': 'Check results temporarily unavailable',
   'nav.schedulerProgram': 'Custom scheduler',
+  ...warehouseEnUS,
   ...analysisEnUS,
   ...mindEnUS,
   ...fleetTechEnUS,
   ...rotationEnUS,
   ...trainingEnUS,
   ...equipmentEnUS,
+  ...priorityEnUS,
   'stats.category.storage': 'Inventory',
   'stats.runStorage': 'Scan inventory',
   'stats.storageStarted': 'Inventory scan started. Counts update after a complete scan.',
@@ -909,8 +934,8 @@ const enUS: Record<UiKey, string> = {
   'remote.stateFailed': 'Failed',
   'remote.disabledHint': 'Turn on “Enable remote access” below and restart the service; the address you can open from outside appears here.',
   'remote.passwordHint': 'Opening this address from outside asks for the WebUI password below.',
-  'task.started': 'Task started', 'task.runTool': 'Run tool', 'task.runNow': 'Run now', 'task.searchConfig': 'Search settings', 'task.searchConfigPlaceholder': 'Search settings for this task…', 'task.noConfig': 'This task has no standalone settings', 'task.toolCanRun': 'Use the button above to run the tool.', 'task.viewRelated': 'View settings in the related task.', 'task.readonly': 'Read only', 'task.noConfigFound': 'No settings found', 'task.tryOtherKeyword': 'Try another keyword.', 'task.runTitle': 'Run {task}', 'task.runWarning': 'This action will connect to the emulator and run the tool. Make sure no task is currently running on this instance.', 'task.confirmRun': 'Run now',
-  'fleet.emptyTitle': 'No fleet scan records yet', 'fleet.emptyHint': 'Choose Fleet Scan on the left, complete a scan, then view the result here.', 'fleet.invalid': 'Fleet record format is invalid. Please scan again.', 'fleet.title': 'Fleet {number}', 'fleet.vanguard': 'Vanguard', 'fleet.main': 'Main fleet', 'fleet.submarine': 'Submarine fleet', 'fleet.noRecord': 'No records',
+  'task.started': 'Task started', 'task.runTool': 'Run tool', 'task.runNow': 'Run now', 'task.searchConfig': 'Search settings', 'task.searchConfigPlaceholder': 'Search settings for this task…', 'task.noConfig': 'This task has no standalone settings', 'task.viewRelated': 'View settings in the related task.', 'task.readonly': 'Read only', 'task.noConfigFound': 'No settings found', 'task.tryOtherKeyword': 'Try another keyword.', 'task.runTitle': 'Run {task}', 'task.runWarning': 'This action will connect to the emulator and run the tool. Make sure no task is currently running on this instance.', 'task.confirmRun': 'Run now',
+  'fleet.emptyTitle': 'No fleet scan records yet', 'fleet.emptyHint': 'Choose Fleet Scan on the left, complete a scan, then view the result here.', 'fleet.invalid': 'Fleet record format is invalid. Please scan again.', 'fleet.title': 'Fleet {number}', 'fleet.vanguard': 'Vanguard', 'fleet.main': 'Main fleet', 'fleet.submarine': 'Submarine fleet', 'fleet.surface': 'Surface fleets', 'fleet.noRecord': 'No records',
   'fleet.emotion': 'Morale {value}', 'fleet.unknown': 'Unknown',
   'fleet.slot': 'Slot {number}', 'fleet.updateEmotion': 'Update morale during scan',
   'meow.title': 'Meowfficer score report', 'meow.refresh': 'Refresh', 'meow.refreshing': 'Refreshing…', 'meow.emptyTitle': 'No score report yet', 'meow.emptyHint': 'Run Meowfficer Score under Tools. The report updates after each cat is read; expand it to view scores.', 'meow.summary': '{count} cats · generated {time}', 'meow.openReport': 'Open full report', 'meow.clear': 'Clear report', 'meow.clearTitle': 'Clear score report', 'meow.clearWarning': 'Deletes log/meowfficer_score.json / .md / .html and clears the panel. Scoring continues: an active scan recreates the cumulative report after the next cat is read; otherwise rerun the task to regenerate it.', 'meow.clearConfirm': 'Clear', 'meow.clearing': 'Clearing…', 'meow.score': 'score', 'meow.maxed': 'Maxed', 'meow.fixed': 'Assigned', 'meow.axisX': 'X (rainbow talents)', 'meow.axisY': 'Y (useful normal)', 'meow.noHits': 'No hits', 'meow.otherRubrics': 'Other rubrics ({count})', 'meow.source': 'Source: {source}', 'meow.screenshot': 'From screenshot: {name}', 'meow.pointsSpent': '{count} points spent', 'meow.inferred': 'Inferred entry — please verify', 'meow.disclaimer': 'Scoring rubrics come from public guides (28 Rule guide / Meowfficer handbook), not official in-game values.',
@@ -925,8 +950,15 @@ const enUS: Record<UiKey, string> = {
   'stats.hideCard': 'Hide card', 'stats.showCard': 'Show card',
   'stats.linkCards': 'Link with the next card', 'stats.unlinkCards': 'Split the two cards apart',
   'stats.orderHandle': 'Drag to reorder', 'stats.orderUp': 'Move up', 'stats.orderDown': 'Move down', 'stats.orderHint': "Drag the handle at a card's top-left corner to reorder, or use the move up and move down buttons.",
-  'updater.state.idle': 'Up to date', 'updater.state.android': 'Managed by Android app', 'updater.state.available': 'New version available', 'updater.state.fetch': 'Fetching updates', 'updater.state.checking': 'Checking for updates', 'updater.state.apply': 'Updating', 'updater.state.start': 'Preparing update', 'updater.state.wait': 'Waiting for tasks to finish', 'updater.state.reload': 'Restarting', 'updater.state.failed': 'Update failed', 'updater.state.finish': 'Update complete', 'updater.state.cancel': 'Canceling', 'updater.noVersion': 'Version information unavailable', 'updater.fetch': 'Fetch updates', 'updater.update': 'Update', 'updater.cancel': 'Cancel update', 'updater.restartService': 'Restart service', 'updater.restartHint': 'Restart the WebUI service. Running instances are saved first and restored once the service is back, same as a restart after an update.', 'updater.localAhead': 'Local ahead', 'updater.localBehind': 'Local behind', 'updater.localHead': 'Local HEAD', 'updater.upstreamHead': 'Upstream HEAD', 'updater.aheadCommits': 'Local is ahead by {count} commits', 'updater.shaMismatch.banner': 'Local history diverges from the update source (SHA mismatch); updating resets to the source history', 'updater.shaMismatch.title': 'SHA Mismatch', 'updater.shaMismatch.body': '{count} local commits are not on the update source\'s history. Continuing will reset the local copy to the source history and discard them. Possible causes:', 'updater.shaMismatch.reasonMirror': 'The update source mirror (GitCode) rewrote its history to stay within its storage quota, so its commit SHAs have diverged from GitHub and the two histories no longer match.', 'updater.shaMismatch.reasonLocal': 'The local copy contains your own commits, which will be discarded as well.', 'updater.shaMismatch.confirm': 'Update anyway', 'updater.commits': 'Commit history', 'updater.expandDetails': 'Show details', 'updater.noCommits': 'No commits', 'updater.androidManaged': 'The Android app checks for an atomic runtime update at startup. Fully close and reopen the app to check for updates.',
-  'edit.inputPreserved': '{error} Input has been preserved.', 'edit.saved': 'Saved', 'edit.saving': 'Saving…', 'edit.waitingConnection': 'Waiting for connection to save…', 'edit.retry': 'Retry save', 'edit.draftReadError': 'The browser draft could not be read. Keep this page open until saving finishes.', 'edit.draftPersistError': 'The browser could not preserve the draft. Keep this page open until saving finishes.', 'edit.unsaved': 'Not all configuration changes are saved. Fix the error or wait for the connection to recover.', 'edit.invalidNumber': 'Enter a complete, valid number.', 'edit.invalidInteger': 'Enter a valid integer.', 'edit.numberOutOfRange': 'The number is outside the precisely representable range.', 'edit.validateRange': 'Enter a value between {min} and {max}.', 'api.requestFailed': 'Request failed', 'api.disconnected': 'Connection lost; the operation result is unknown. Reconnect and check the current state.', 'api.notConnected': 'Not connected to the service yet. Try again shortly.', 'api.timeout': 'Request timed out; the operation may still be running. Refresh the state to confirm.', 'field.loadingEditor': 'Loading editor…','storage.content': 'Storage content', 'storage.clear': 'Clear storage', 'error.pageTitle': 'Something went wrong', 'error.pageHint': 'Tasks are still running in the background. Reload the page to restore the console.', 'error.reload': 'Reload page',
+  'updater.state.idle': 'Up to date', 'updater.state.android': 'Managed by Android app', 'updater.state.available': 'New version available', 'updater.state.fetch': 'Fetching updates', 'updater.state.checking': 'Checking for updates', 'updater.state.apply': 'Updating', 'updater.state.start': 'Preparing update', 'updater.state.wait': 'Waiting for tasks to finish', 'updater.state.reload': 'Restarting', 'updater.state.failed': 'Update failed', 'updater.state.finish': 'Update complete', 'updater.state.cancel': 'Canceling', 'updater.noVersion': 'Version information unavailable', 'updater.fetch': 'Fetch updates', 'updater.update': 'Update', 'updater.cancel': 'Cancel update', 'updater.localAhead': 'Local ahead', 'updater.localBehind': 'Local behind', 'updater.localHead': 'Local HEAD', 'updater.upstreamHead': 'Upstream HEAD', 'updater.aheadCommits': 'Local is ahead by {count} commits', 'updater.shaMismatch.banner': 'Local history diverges from the update source (SHA mismatch); updating resets to the source history', 'updater.shaMismatch.title': 'SHA Mismatch', 'updater.shaMismatch.body': '{count} local commits are not on the update source\'s history. Continuing will reset the local copy to the source history and discard them. Possible causes:', 'updater.shaMismatch.reasonMirror': 'The update source mirror (GitCode) rewrote its history to stay within its storage quota, so its commit SHAs have diverged from GitHub and the two histories no longer match.', 'updater.shaMismatch.reasonLocal': 'The local copy contains your own commits, which will be discarded as well.', 'updater.shaMismatch.confirm': 'Update anyway', 'updater.commits': 'Commit history', 'updater.expandDetails': 'Show details', 'updater.noCommits': 'No commits', 'updater.androidManaged': 'The Android app checks for an atomic runtime update at startup. Fully close and reopen the app to check for updates.', 'updater.mirrorchyan.title': 'MirrorChyan Updates', 'updater.mirrorchyan.badge': 'Recommended', 'updater.mirrorchyan.toggle': 'Enable', 'updater.mirrorchyan.cdkPlaceholder': 'Enter MirrorChyan CDK', 'updater.mirrorchyan.cdkSaved': 'CDK configured (leave blank to keep)', 'updater.mirrorchyan.getCdk': 'Get CDK', 'updater.mirrorchyan.save': 'Save', 'updater.mirrorchyan.saved': 'Saved', 'updater.mirrorchyan.openSettings': 'Configure CDK',
+  'edit.draftReadError': 'The browser draft could not be read. Keep this page open until saving finishes.', 'edit.draftPersistError': 'The browser could not preserve the draft. Keep this page open until saving finishes.', 'edit.conflict': 'These settings changed elsewhere. Your draft is preserved; reload and edit again.', 'edit.reloadDiscard': 'Discard draft and reload', 'edit.unsaved': 'Not all configuration changes are saved. Fix the error or wait for the connection to recover.', 'edit.invalidNumber': 'Enter a complete, valid number.', 'edit.invalidInteger': 'Enter a valid integer.', 'edit.numberOutOfRange': 'The number is outside the precisely representable range.', 'edit.validateRange': 'Enter a value between {min} and {max}.', 'api.requestFailed': 'Request failed', 'api.disconnected': 'Connection lost; the operation result is unknown. Reconnect and check the current state.', 'api.notConnected': 'Not connected to the service yet. Try again shortly.', 'api.timeout': 'Request timed out; the operation may still be running. Refresh the state to confirm.', 'field.loadingEditor': 'Loading editor…', 'storage.content': 'Storage content', 'storage.clear': 'Clear storage', 'error.pageTitle': 'Something went wrong', 'error.pageHint': 'Tasks are still running in the background. Reload the page to restore the console.', 'error.reload': 'Reload page',
+  'updater.restartService': 'Restart service',
+  'updater.restartHint': 'Restart the WebUI service. Running instances are saved first and restored once the service is back, same as a restart after an update.',
+  'edit.inputPreserved': '{error} Input has been preserved.',
+  'edit.saved': 'Saved',
+  'edit.saving': 'Saving…',
+  'edit.waitingConnection': 'Waiting for connection to save…',
+  'edit.retry': 'Retry save',
   'nav.newBadge': 'New',
   'field.yaml': 'YAML',
   ...developerEnUS,
@@ -979,6 +1011,10 @@ const enUS: Record<UiKey, string> = {
 }
 
 const jaJP: Record<UiKey, string> = {
+  'nav.statisticsLegacy': 'リソース統計',
+  'nav.fleetLegacy': '艦隊管理',
+  'task.toolCanRun': '上のボタンからツールを実行できます。',
+  'table.horizontalScroll': '表を横にスクロール',
   'nav.plugins': "プラグイン",
   'plugins.installed': "インストール済みプラグイン",
   'plugins.import': ".apu をインポート",
@@ -1058,12 +1094,14 @@ const jaJP: Record<UiKey, string> = {
   'emulator.readFailedHistory': '最新の検出に失敗しました。前回成功時の結果を表示しています。',
   'emulator.unavailable': '検出結果を一時的に取得できません',
   'nav.schedulerProgram': 'カスタムスケジューラー',
+  ...warehouseJaJP,
   ...analysisJaJP,
   ...mindJaJP,
   ...fleetTechJaJP,
   ...rotationJaJP,
   ...trainingJaJP,
   ...equipmentJaJP,
+  ...priorityJaJP,
   'stats.category.storage': '倉庫アイテム',
   'stats.runStorage': '倉庫を集計',
   'stats.storageStarted': '倉庫の集計を開始しました。全体の確認が終わると数量が更新されます。',
@@ -1135,7 +1173,7 @@ const jaJP: Record<UiKey, string> = {
   'settings.backgroundApplied': '背景を適用しました',
   'common.loading': '読み込み中…', 'common.retry': '再試行', 'common.close': '閉じる', 'common.cancel': 'キャンセル', 'common.confirm': '確認', 'common.previous': '前へ', 'common.next': '次へ', 'common.copy': 'コピー', 'common.notFetched': '未取得', 'common.notSet': '未設定', 'common.select': '選択してください', 'common.showPassword': 'パスワードを表示', 'common.hidePassword': 'パスワードを隠す',
   'status.running': '実行中', 'status.stopped': '待機中', 'status.error': '要確認', 'status.updating': '更新中',
-  'nav.skipContent': '本文へ移動', 'island.suspendTitle': '島タスク一括スイッチ', 'island.suspendHint': '現在 {count} 個の島タスクが有効です', 'island.suspendAction': '有効な島タスクをすべて無効化', 'island.restoreAction': '無効化した {count} 個の島タスクを復元', 'island.suspendNotice': '{count} 個の島タスクを無効化しました', 'island.restoreNotice': '{count} 個の島タスクを復元しました', 'island.suspendedList': '無効化中: {tasks}', 'nav.restartService': 'サービス再起動', 'nav.restartServiceHint': 'WebUI サービスを再起動します。実行中のタスクは中断されます', 'nav.restartConfirmTitle': 'サービス再起動', 'nav.restartConfirmBody': '再起動すると接続が切れ、実行中のタスクが中断されます。続行しますか？', 'nav.restartConfirmAction': '再起動する', 'nav.restartSent': '再起動を要求しました。ページは自動的に再接続します', 'nav.toggleTheme': '新旧UIの切り替え', 'nav.toggleThemeToLegacy': 'クリックで旧版UIに切り替え', 'nav.toggleThemeToNew': 'クリックで新版UIに切り替え', 'nav.home': 'ホーム', 'nav.overview': '実行概要', 'nav.statistics': 'リソース統計', 'nav.updater': 'アップデーター', 'nav.interface': '画面設定', 'nav.remote': 'リモートアクセス', 'nav.settings': 'システム設定', 'nav.openSource': 'オープンソース', 'nav.developer': '開発者ツール',
+  'nav.skipContent': '本文へ移動', 'island.suspendTitle': '島タスク一括スイッチ', 'island.suspendHint': '現在 {count} 個の島タスクが有効です', 'island.suspendAction': '有効な島タスクをすべて無効化', 'island.restoreAction': '無効化した {count} 個の島タスクを復元', 'island.suspendNotice': '{count} 個の島タスクを無効化しました', 'island.restoreNotice': '{count} 個の島タスクを復元しました', 'island.suspendedList': '無効化中: {tasks}', 'nav.restartService': 'サービス再起動', 'nav.restartServiceHint': 'WebUI サービスを再起動します。実行中のタスクは中断されます', 'nav.restartConfirmTitle': 'サービス再起動', 'nav.restartConfirmBody': '再起動すると接続が切れ、実行中のタスクが中断されます。続行しますか？', 'nav.restartConfirmAction': '再起動する', 'nav.restartSent': '再起動を要求しました。ページは自動的に再接続します', 'nav.toggleTheme': '新旧UIの切り替え', 'nav.toggleThemeToLegacy': 'クリックで旧版UIに切り替え', 'nav.toggleThemeToNew': 'クリックで新版UIに切り替え', 'nav.home': 'ホーム', 'nav.overview': '実行概要', 'nav.statistics': '統計', 'nav.updater': 'アップデーター', 'nav.interface': '画面設定', 'nav.remote': 'リモートアクセス', 'nav.settings': 'システム設定', 'nav.openSource': 'オープンソース', 'nav.developer': '開発者ツール',
   'nav.announcement': '発表',
   'announcement.title': 'システム発表',
   'announcement.subtitle': '開発チームとサーバーからの最新のお知らせをご確認ください。',
@@ -1180,8 +1218,8 @@ const jaJP: Record<UiKey, string> = {
   'remote.stateFailed': '接続失敗',
   'remote.disabledHint': '下の「リモートアクセスを有効にする」をオンにしてサービスを再起動すると、外部から開けるアドレスがここに表示されます。',
   'remote.passwordHint': '外部からこのアドレスを開く際は、下の WebUI パスワードが必要です。',
-  'task.started': 'タスクを開始しました', 'task.runTool': 'ツールを実行', 'task.runNow': '今すぐ実行', 'task.searchConfig': '設定を検索', 'task.searchConfigPlaceholder': 'このタスクの設定を検索…', 'task.noConfig': 'このタスクには個別設定がありません', 'task.toolCanRun': '上のボタンからツールを実行できます。', 'task.viewRelated': '関連タスクの設定を確認してください。', 'task.readonly': '読み取り専用', 'task.noConfigFound': '設定が見つかりません', 'task.tryOtherKeyword': '別のキーワードを試してください。', 'task.runTitle': '{task} を実行', 'task.runWarning': 'エミュレーターへ接続してこのツールを実行します。このインスタンスで別のタスクが実行中でないことを確認してください。', 'task.confirmRun': '実行を確認',
-  'fleet.emptyTitle': '艦隊スキャン記録がありません', 'fleet.emptyHint': '左側で艦隊スキャンを選択し、スキャン完了後にここで確認できます。', 'fleet.invalid': '艦隊記録の形式が正しくありません。再スキャンしてください。', 'fleet.title': '第 {number} 艦隊', 'fleet.vanguard': '前衛艦隊', 'fleet.main': '主力艦隊', 'fleet.submarine': '潜水艦隊', 'fleet.noRecord': '記録なし',
+  'task.started': 'タスクを開始しました', 'task.runTool': 'ツールを実行', 'task.runNow': '今すぐ実行', 'task.searchConfig': '設定を検索', 'task.searchConfigPlaceholder': 'このタスクの設定を検索…', 'task.noConfig': 'このタスクには個別設定がありません', 'task.viewRelated': '関連タスクの設定を確認してください。', 'task.readonly': '読み取り専用', 'task.noConfigFound': '設定が見つかりません', 'task.tryOtherKeyword': '別のキーワードを試してください。', 'task.runTitle': '{task} を実行', 'task.runWarning': 'エミュレーターへ接続してこのツールを実行します。このインスタンスで別のタスクが実行中でないことを確認してください。', 'task.confirmRun': '実行を確認',
+  'fleet.emptyTitle': '艦隊スキャン記録がありません', 'fleet.emptyHint': '左側で艦隊スキャンを選択し、スキャン完了後にここで確認できます。', 'fleet.invalid': '艦隊記録の形式が正しくありません。再スキャンしてください。', 'fleet.title': '第 {number} 艦隊', 'fleet.vanguard': '前衛艦隊', 'fleet.main': '主力艦隊', 'fleet.submarine': '潜水艦隊', 'fleet.surface': '水上艦隊', 'fleet.noRecord': '記録なし',
   'fleet.emotion': 'コンディション {value}', 'fleet.unknown': '不明',
   'fleet.slot': '配置 {number}', 'fleet.updateEmotion': 'スキャン時にコンディションを更新',
   'meow.title': 'オフニャスコア報告', 'meow.refresh': '更新', 'meow.refreshing': '更新中…', 'meow.emptyTitle': 'スコア報告はまだありません', 'meow.emptyHint': '「ツール → オフニャスコア」を実行すると、1匹読むごとに報告が自動更新されます。報告を展開して結果を確認してください。', 'meow.summary': '計 {count} 匹 · 生成 {time}', 'meow.openReport': '完全なレポートを開く', 'meow.clear': 'レポートを消去', 'meow.clearTitle': 'スコアレポートを消去', 'meow.clearWarning': 'log/meowfficer_score の json / md / html を削除してパネルを空にします。採点タスクは停止しません。スキャン中は次の1匹を読むと累積報告が再生成され、それ以外はタスクの再実行で生成されます。', 'meow.clearConfirm': '消去する', 'meow.clearing': '消去中…', 'meow.score': '参考スコア', 'meow.maxed': '完遂', 'meow.fixed': '指定済み', 'meow.axisX': 'X（虹天賦）', 'meow.axisY': 'Y（有用な通常天賦）', 'meow.noHits': '該当なし', 'meow.otherRubrics': 'その他の口径（{count}）', 'meow.source': '根拠：{source}', 'meow.screenshot': '元スクリーンショット：{name}', 'meow.pointsSpent': '{count} ポイント消費', 'meow.inferred': '推定項目です。確認してください', 'meow.disclaimer': '評価口径は公開攻略（28の法則実行編 / 詳細攻略）に基づくもので、ゲーム公式の数値ではありません。',
@@ -1193,8 +1231,15 @@ const jaJP: Record<UiKey, string> = {
   'stats.hideCard': 'カードを隠す', 'stats.showCard': 'カードを表示',
   'stats.linkCards': '次のカードと連結', 'stats.unlinkCards': '連結を解除',
   'stats.orderHandle': 'ドラッグで並べ替え', 'stats.orderUp': '上へ移動', 'stats.orderDown': '下へ移動', 'stats.orderHint': 'カード左上の把手をドラッグするか、上へ／下へボタンで並べ替えできます。',
-  'updater.state.idle': '最新です', 'updater.state.android': 'Android アプリが管理', 'updater.state.available': '新しいバージョンがあります', 'updater.state.fetch': '更新を取得中', 'updater.state.checking': '更新を確認中', 'updater.state.apply': '更新中', 'updater.state.start': '更新準備中', 'updater.state.wait': 'タスク終了待ち', 'updater.state.reload': '再起動中', 'updater.state.failed': '更新失敗', 'updater.state.finish': '更新完了', 'updater.state.cancel': 'キャンセル中', 'updater.noVersion': 'バージョン情報未取得', 'updater.fetch': '更新を取得', 'updater.update': '更新', 'updater.cancel': '更新をキャンセル', 'updater.restartService': 'サービスを再起動', 'updater.restartHint': 'WebUI サービスを再起動します。実行中のインスタンスは先に保存され、復帰後に自動で復元されます（更新後の再起動と同じ流れ）。', 'updater.localAhead': 'ローカルが先行', 'updater.localBehind': 'ローカルが遅延', 'updater.localHead': 'ローカル HEAD', 'updater.upstreamHead': '上流 HEAD', 'updater.aheadCommits': 'ローカルが {count} コミット先行', 'updater.shaMismatch.banner': 'ローカルと更新元のコミット履歴が一致しません（SHA 不一致）。更新すると更新元の履歴にリセットされます', 'updater.shaMismatch.title': 'SHA 不一致', 'updater.shaMismatch.body': 'ローカルには更新元の履歴に存在しない {count} 件のコミットがあります。続行するとローカルは更新元の履歴にリセットされ、これらは破棄されます。考えられる原因:', 'updater.shaMismatch.reasonMirror': '更新元ミラー（GitCode）は容量制限のため履歴を書き換えており、GitHub とコミット SHA が分岐しています。', 'updater.shaMismatch.reasonLocal': 'ローカルに自分でコミットした変更があり、更新時に破棄されます。', 'updater.shaMismatch.confirm': 'それでも更新', 'updater.commits': 'コミット履歴', 'updater.expandDetails': '詳細を表示', 'updater.noCommits': 'コミットはありません', 'updater.androidManaged': 'Android 版はアプリ起動時にランタイム全体の更新を確認します。更新確認にはアプリを完全に終了して再起動してください。',
-  'edit.inputPreserved': '{error} 入力内容は保持されています。', 'edit.saved': '保存済み', 'edit.saving': '保存中…', 'edit.waitingConnection': '接続後に保存します…', 'edit.retry': '保存を再試行', 'edit.unsaved': '設定がすべて保存されていません。エラーを修正するか接続の復旧を待ってください。', 'edit.invalidNumber': '完全で有効な数値を入力してください。', 'edit.invalidInteger': '有効な整数を入力してください。', 'edit.numberOutOfRange': '数値が正確に表現できる範囲を超えています。', 'edit.validateRange': '{min} から {max} の範囲で入力してください。', 'api.requestFailed': 'リクエストに失敗しました', 'api.disconnected': '接続が切断され、操作結果を確認できません。再接続後に状態を確認してください。', 'api.notConnected': 'サービスにまだ接続されていません。しばらくしてから再試行してください。', 'api.timeout': 'リクエストがタイムアウトしました。処理が継続中の可能性があります。状態を更新して確認してください。', 'field.loadingEditor': 'エディターを読み込み中…','storage.content': 'ストレージ内容', 'storage.clear': 'ストレージを消去', 'error.pageTitle': 'ページで問題が発生しました', 'error.pageHint': 'タスクはバックグラウンドで実行中です。ページを再読み込みしてコンソールを復旧してください。', 'error.reload': '再読み込み',
+  'updater.state.idle': '最新です', 'updater.state.android': 'Android アプリが管理', 'updater.state.available': '新しいバージョンがあります', 'updater.state.fetch': '更新を取得中', 'updater.state.checking': '更新を確認中', 'updater.state.apply': '更新中', 'updater.state.start': '更新準備中', 'updater.state.wait': 'タスク終了待ち', 'updater.state.reload': '再起動中', 'updater.state.failed': '更新失敗', 'updater.state.finish': '更新完了', 'updater.state.cancel': 'キャンセル中', 'updater.noVersion': 'バージョン情報未取得', 'updater.fetch': '更新を取得', 'updater.update': '更新', 'updater.cancel': '更新をキャンセル', 'updater.localAhead': 'ローカルが先行', 'updater.localBehind': 'ローカルが遅延', 'updater.localHead': 'ローカル HEAD', 'updater.upstreamHead': '上流 HEAD', 'updater.aheadCommits': 'ローカルが {count} コミット先行', 'updater.shaMismatch.banner': 'ローカルと更新元のコミット履歴が一致しません（SHA 不一致）。更新すると更新元の履歴にリセットされます', 'updater.shaMismatch.title': 'SHA 不一致', 'updater.shaMismatch.body': 'ローカルには更新元の履歴に存在しない {count} 件のコミットがあります。続行するとローカルは更新元の履歴にリセットされ、これらは破棄されます。考えられる原因:', 'updater.shaMismatch.reasonMirror': '更新元ミラー（GitCode）は容量制限のため履歴を書き換えており、GitHub とコミット SHA が分岐しています。', 'updater.shaMismatch.reasonLocal': 'ローカルに自分でコミットした変更があり、更新時に破棄されます。', 'updater.shaMismatch.confirm': 'それでも更新', 'updater.commits': 'コミット履歴', 'updater.expandDetails': '詳細を表示', 'updater.noCommits': 'コミットはありません', 'updater.androidManaged': 'Android 版はアプリ起動時にランタイム全体の更新を確認します。更新確認にはアプリを完全に終了して再起動してください。', 'updater.mirrorchyan.title': 'MirrorChyan 更新', 'updater.mirrorchyan.badge': '推奨', 'updater.mirrorchyan.toggle': '有効', 'updater.mirrorchyan.cdkPlaceholder': 'MirrorChyan CDK を入力', 'updater.mirrorchyan.cdkSaved': 'CDK 設定済み（空欄で維持）', 'updater.mirrorchyan.getCdk': 'CDK を取得', 'updater.mirrorchyan.save': '保存', 'updater.mirrorchyan.saved': '保存しました', 'updater.mirrorchyan.openSettings': 'CDK を設定',
+  'edit.conflict': '設定が別の場所で変更されました。下書きは保持されています。再読み込みして編集し直してください。', 'edit.reloadDiscard': '下書きを破棄して再読み込み', 'edit.unsaved': '設定がすべて保存されていません。エラーを修正するか接続の復旧を待ってください。', 'edit.invalidNumber': '完全で有効な数値を入力してください。', 'edit.invalidInteger': '有効な整数を入力してください。', 'edit.numberOutOfRange': '数値が正確に表現できる範囲を超えています。', 'edit.validateRange': '{min} から {max} の範囲で入力してください。', 'api.requestFailed': 'リクエストに失敗しました', 'api.disconnected': '接続が切断され、操作結果を確認できません。再接続後に状態を確認してください。', 'api.notConnected': 'サービスにまだ接続されていません。しばらくしてから再試行してください。', 'api.timeout': 'リクエストがタイムアウトしました。処理が継続中の可能性があります。状態を更新して確認してください。', 'field.loadingEditor': 'エディターを読み込み中…', 'storage.content': 'ストレージ内容', 'storage.clear': 'ストレージを消去', 'error.pageTitle': 'ページで問題が発生しました', 'error.pageHint': 'タスクはバックグラウンドで実行中です。ページを再読み込みしてコンソールを復旧してください。', 'error.reload': '再読み込み',
+  'updater.restartService': 'サービスを再起動',
+  'updater.restartHint': 'WebUI サービスを再起動します。実行中のインスタンスは先に保存され、復帰後に自動で復元されます（更新後の再起動と同じ流れ）。',
+  'edit.inputPreserved': '{error} 入力内容は保持されています。',
+  'edit.saved': '保存済み',
+  'edit.saving': '保存中…',
+  'edit.waitingConnection': '接続後に保存します…',
+  'edit.retry': '保存を再試行',
   'nav.newBadge': '新着',
   'field.yaml': 'YAML',
   'log.tools': 'ログツール',
@@ -1311,6 +1356,9 @@ const jaJP: Record<UiKey, string> = {
 }
 
 const zhTW: Record<UiKey, string> = {
+  'nav.statisticsLegacy': '資源統計',
+  'nav.fleetLegacy': '艦隊管理',
+  'table.horizontalScroll': '水平捲動表格',
   'nav.plugins': "外掛程式",
   'plugins.installed': "已安裝的外掛",
   'plugins.import': "匯入 .apu",
@@ -1373,12 +1421,14 @@ const zhTW: Record<UiKey, string> = {
   'emulator.readFailedHistory': '最近一次偵測失敗，顯示上次成功偵測的結果。',
   'emulator.unavailable': '暫時無法取得偵測結果',
   'nav.schedulerProgram': '自訂排程',
+  ...warehouseZhTW,
   ...analysisZhTW,
   ...mindZhTW,
   ...fleetTechZhTW,
   ...rotationZhTW,
   ...trainingZhTW,
   ...equipmentZhTW,
+  ...priorityZhTW,
   'stats.category.storage': '倉庫物品',
   'stats.runStorage': '執行倉庫統計',
   'stats.storageStarted': '倉庫統計已啟動，完整掃描完成後更新數量。',
@@ -1447,7 +1497,7 @@ const zhTW: Record<UiKey, string> = {
   'settings.backgroundApplied': '背景已套用',
   'common.loading': '正在載入…', 'common.retry': '重試', 'common.close': '關閉', 'common.cancel': '取消', 'common.confirm': '確認', 'common.previous': '上一頁', 'common.next': '下一頁', 'common.copy': '複製', 'common.notFetched': '未取得', 'common.notSet': '未設定', 'common.select': '請選擇', 'common.showPassword': '顯示密碼', 'common.hidePassword': '隱藏密碼',
   'status.running': '執行中', 'status.stopped': '待命中', 'status.error': '需要處理', 'status.updating': '更新中',
-  'nav.skipContent': '跳至內容', 'island.suspendTitle': '島嶼任務總開關', 'island.suspendHint': '目前有 {count} 個島嶼任務處於啟用狀態', 'island.suspendAction': '一鍵關閉全部已啟用的島嶼任務', 'island.restoreAction': '恢復被關閉的 {count} 個島嶼任務', 'island.suspendNotice': '已關閉 {count} 個島嶼任務', 'island.restoreNotice': '已恢復 {count} 個島嶼任務', 'island.suspendedList': '已關閉：{tasks}', 'nav.restartService': '重啟服務', 'nav.restartServiceHint': '重啟 WebUI 服務；執行中的任務會中斷', 'nav.restartConfirmTitle': '重啟服務', 'nav.restartConfirmBody': '重啟會中斷目前連線並打斷執行中的任務，確定要繼續嗎？', 'nav.restartConfirmAction': '確定重啟', 'nav.restartSent': '已送出重啟要求，頁面稍後會自動重新連線', 'nav.toggleTheme': '切換新舊 UI', 'nav.toggleThemeToLegacy': '點一下切換到舊版介面', 'nav.toggleThemeToNew': '點一下切換到新版介面', 'nav.home': '首頁', 'nav.overview': '執行總覽', 'nav.statistics': '資源統計', 'nav.updater': '更新器', 'nav.interface': '介面設定', 'nav.remote': '遠端存取', 'nav.settings': '系統設定', 'nav.openSource': '開源專案', 'nav.developer': '開發者工具',
+  'nav.skipContent': '跳至內容', 'island.suspendTitle': '島嶼任務總開關', 'island.suspendHint': '目前有 {count} 個島嶼任務處於啟用狀態', 'island.suspendAction': '一鍵關閉全部已啟用的島嶼任務', 'island.restoreAction': '恢復被關閉的 {count} 個島嶼任務', 'island.suspendNotice': '已關閉 {count} 個島嶼任務', 'island.restoreNotice': '已恢復 {count} 個島嶼任務', 'island.suspendedList': '已關閉：{tasks}', 'nav.restartService': '重啟服務', 'nav.restartServiceHint': '重啟 WebUI 服務；執行中的任務會中斷', 'nav.restartConfirmTitle': '重啟服務', 'nav.restartConfirmBody': '重啟會中斷目前連線並打斷執行中的任務，確定要繼續嗎？', 'nav.restartConfirmAction': '確定重啟', 'nav.restartSent': '已送出重啟要求，頁面稍後會自動重新連線', 'nav.toggleTheme': '切換新舊 UI', 'nav.toggleThemeToLegacy': '點一下切換到舊版介面', 'nav.toggleThemeToNew': '點一下切換到新版介面', 'nav.home': '首頁', 'nav.overview': '執行總覽', 'nav.statistics': '統計', 'nav.updater': '更新器', 'nav.interface': '介面設定', 'nav.remote': '遠端存取', 'nav.settings': '系統設定', 'nav.openSource': '開源專案', 'nav.developer': '開發者工具',
   'nav.announcement': '公告',
   'announcement.title': '系統公告',
   'announcement.subtitle': '查看來自開發團隊與伺服器的最新通知與動態。',
@@ -1501,8 +1551,15 @@ const zhTW: Record<UiKey, string> = {
   'stats.hideCard': '隱藏卡片', 'stats.showCard': '顯示卡片',
   'stats.linkCards': '與下一張組合', 'stats.unlinkCards': '拆開組合',
   'stats.orderHandle': '拖動排序', 'stats.orderUp': '上移', 'stats.orderDown': '下移', 'stats.orderHint': '拖動卡片左上角的把手可調整順序，也可用上移／下移按鈕。',
-  'updater.state.idle': '已是最新', 'updater.state.android': '由 Android App 管理', 'updater.state.available': '有新版本可用', 'updater.state.fetch': '正在取得更新', 'updater.state.checking': '正在檢查更新', 'updater.state.apply': '正在更新', 'updater.state.start': '準備更新', 'updater.state.wait': '等待任務結束', 'updater.state.reload': '正在重新啟動', 'updater.state.failed': '更新失敗', 'updater.state.finish': '更新完成', 'updater.state.cancel': '正在取消', 'updater.noVersion': '未取得版本資訊', 'updater.fetch': '取得更新', 'updater.update': '更新', 'updater.cancel': '取消更新', 'updater.restartService': '重新啟動服務', 'updater.restartHint': '重新啟動 WebUI 服務：執行中的實例會先保存，服務回來後自動恢復（與更新後的重啟同一套流程）。', 'updater.localAhead': '本機領先', 'updater.localBehind': '本機落後', 'updater.localHead': '本機 HEAD', 'updater.upstreamHead': '上游 HEAD', 'updater.aheadCommits': '本機領先 {count} 個提交', 'updater.shaMismatch.banner': '本機與更新來源的提交歷史不一致（SHA 不符），更新會重置到更新來源歷史', 'updater.shaMismatch.title': 'SHA 不符', 'updater.shaMismatch.body': '本機有 {count} 個提交不在更新來源的提交歷史上。繼續更新會把本機重置到更新來源的歷史，這些提交將被丟棄。可能的原因：', 'updater.shaMismatch.reasonMirror': '更新來源鏡像（GitCode）受容量配額限制重寫過提交歷史，與 GitHub 的提交 SHA 已經分離，兩邊歷史不再互認。', 'updater.shaMismatch.reasonLocal': '本機存在自己提交的修改，更新會一併丟棄。', 'updater.shaMismatch.confirm': '仍要更新', 'updater.commits': '提交記錄', 'updater.expandDetails': '展開詳情', 'updater.noCommits': '暫無提交記錄', 'updater.androidManaged': 'Android 版會在 App 啟動時檢查整包更新。請完全結束並重新開啟 App 以檢查更新。',
-  'edit.inputPreserved': '{error} 輸入已保留。', 'edit.saved': '已儲存', 'edit.saving': '正在儲存…', 'edit.waitingConnection': '等待連線後儲存…', 'edit.retry': '重試儲存', 'edit.unsaved': '設定尚未全部儲存，請先修正錯誤或等待連線恢復。', 'edit.invalidNumber': '請輸入完整、有效的數字。', 'edit.invalidInteger': '請輸入有效整數。', 'edit.numberOutOfRange': '數字超出可精確表示的範圍。', 'edit.validateRange': '請輸入 {min} 到 {max} 之間的數值。', 'api.requestFailed': '請求失敗', 'api.disconnected': '連線已中斷；操作結果未確認，請重新連線後檢查狀態。', 'api.notConnected': '尚未連線到服務，請稍後重試。', 'api.timeout': '請求逾時；操作可能仍在執行，請重新整理狀態後確認。', 'field.loadingEditor': '正在載入編輯器…','storage.content': '儲存空間內容', 'storage.clear': '清除儲存空間', 'error.pageTitle': '頁面發生問題', 'error.pageHint': '任務仍在背景執行，請重新整理頁面恢復控制台。', 'error.reload': '重新整理頁面',
+  'updater.state.idle': '已是最新', 'updater.state.android': '由 Android App 管理', 'updater.state.available': '有新版本可用', 'updater.state.fetch': '正在取得更新', 'updater.state.checking': '正在檢查更新', 'updater.state.apply': '正在更新', 'updater.state.start': '準備更新', 'updater.state.wait': '等待任務結束', 'updater.state.reload': '正在重新啟動', 'updater.state.failed': '更新失敗', 'updater.state.finish': '更新完成', 'updater.state.cancel': '正在取消', 'updater.noVersion': '未取得版本資訊', 'updater.fetch': '取得更新', 'updater.update': '更新', 'updater.cancel': '取消更新', 'updater.localAhead': '本機領先', 'updater.localBehind': '本機落後', 'updater.localHead': '本機 HEAD', 'updater.upstreamHead': '上游 HEAD', 'updater.aheadCommits': '本機領先 {count} 個提交', 'updater.shaMismatch.banner': '本機與更新來源的提交歷史不一致（SHA 不符），更新會重置到更新來源歷史', 'updater.shaMismatch.title': 'SHA 不符', 'updater.shaMismatch.body': '本機有 {count} 個提交不在更新來源的提交歷史上。繼續更新會把本機重置到更新來源的歷史，這些提交將被丟棄。可能的原因：', 'updater.shaMismatch.reasonMirror': '更新來源鏡像（GitCode）受容量配額限制重寫過提交歷史，與 GitHub 的提交 SHA 已經分離，兩邊歷史不再互認。', 'updater.shaMismatch.reasonLocal': '本機存在自己提交的修改，更新會一併丟棄。', 'updater.shaMismatch.confirm': '仍要更新', 'updater.commits': '提交記錄', 'updater.expandDetails': '展開詳情', 'updater.noCommits': '暫無提交記錄', 'updater.androidManaged': 'Android 版會在 App 啟動時檢查整包更新。請完全結束並重新開啟 App 以檢查更新。', 'updater.mirrorchyan.title': 'Mirror 醬更新', 'updater.mirrorchyan.badge': '推薦', 'updater.mirrorchyan.toggle': '啟用', 'updater.mirrorchyan.cdkPlaceholder': '輸入 Mirror 醬 CDK', 'updater.mirrorchyan.cdkSaved': '已設定 CDK（留空保持不變）', 'updater.mirrorchyan.getCdk': '取得 CDK', 'updater.mirrorchyan.save': '儲存', 'updater.mirrorchyan.saved': '已儲存', 'updater.mirrorchyan.openSettings': '設定 CDK',
+  'edit.conflict': '設定已在其他位置變更。草稿仍保留，請重新載入後重新編輯。', 'edit.reloadDiscard': '放棄草稿並重新載入', 'edit.unsaved': '設定尚未全部儲存，請先修正錯誤或等待連線恢復。', 'edit.invalidNumber': '請輸入完整、有效的數字。', 'edit.invalidInteger': '請輸入有效整數。', 'edit.numberOutOfRange': '數字超出可精確表示的範圍。', 'edit.validateRange': '請輸入 {min} 到 {max} 之間的數值。', 'api.requestFailed': '請求失敗', 'api.disconnected': '連線已中斷；操作結果未確認，請重新連線後檢查狀態。', 'api.notConnected': '尚未連線到服務，請稍後重試。', 'api.timeout': '請求逾時；操作可能仍在執行，請重新整理狀態後確認。', 'field.loadingEditor': '正在載入編輯器…', 'storage.content': '儲存空間內容', 'storage.clear': '清除儲存空間', 'error.pageTitle': '頁面發生問題', 'error.pageHint': '任務仍在背景執行，請重新整理頁面恢復控制台。', 'error.reload': '重新整理頁面',
+  'updater.restartService': '重新啟動服務',
+  'updater.restartHint': '重新啟動 WebUI 服務：執行中的實例會先保存，服務回來後自動恢復（與更新後的重啟同一套流程）。',
+  'edit.inputPreserved': '{error} 輸入已保留。',
+  'edit.saved': '已儲存',
+  'edit.saving': '正在儲存…',
+  'edit.waitingConnection': '等待連線後儲存…',
+  'edit.retry': '重試儲存',
   'nav.newBadge': '新',
   'field.yaml': 'YAML',
   'instance.created': '實例已建立，請設定模擬器連線',
@@ -1523,7 +1580,7 @@ const zhTW: Record<UiKey, string> = {
   'fleet.title': '第 {number} 艦隊',
   'fleet.vanguard': '先鋒艦隊',
   'fleet.main': '主力艦隊',
-  'fleet.submarine': '潛艇艦隊',
+  'fleet.submarine': '潛艇艦隊', 'fleet.surface': '水面艦隊',
   'fleet.noRecord': '暫無記錄',
   'fleet.emotion': '心情 {value}', 'fleet.unknown': '未知',
   'fleet.slot': '艦位 {number}', 'fleet.updateEmotion': '掃描時更新心情',
@@ -1754,6 +1811,7 @@ const zhMiao: Record<UiKey, string> = {
   'nav.home': '喵之主页',
   'nav.overview': '运行总览喵',
   'nav.statistics': '资源统计喵',
+  'nav.statisticsLegacy': '资源统计喵',
   'nav.schedulerProgram': '自定义调度喵',
   'nav.updater': '更新器喵',
   'nav.interface': '界面设置喵',
@@ -2280,14 +2338,16 @@ const dictionaries: Record<Language, Record<UiKey, string>> = {
   'en-US': enUS,
   'ja-JP': jaJP,
   'zh-MIAO': zhMiao,
+  'zh-CN-neko': {...zhCN, ...zhCNNeko},
 }
 
 export function isLanguage(value: string | null | undefined): value is Language {
   return !!value && Object.prototype.hasOwnProperty.call(languages, value)
 }
 
-export function localeForLanguage(language: Language): string {
-  return language === 'zh-MIAO' ? 'zh-CN' : language
+/** 映射成 BCP-47 地区标签，供 `<html lang>` 与 Intl、图表库使用；四个语言名本身合法，猫娘语回退简体中文以防 Intl 报错。 */
+export function localeForLanguage(language: Language | string): string {
+  return language === 'zh-CN-neko' || language === 'zh-MIAO' ? 'zh-CN' : language
 }
 
 export function detectLanguage(values: readonly string[] = typeof navigator === 'undefined' ? [] : navigator.languages): Language {

@@ -47,7 +47,7 @@ Cloudflare 模式、固定入口与 AFA 配对的使用及恢复契约见 [remot
 - 监听端口、热重载监督、依赖同步服务：`gui.py`（见 [WebUI 启动器](../entry/gui.md)）。
 - 调度器内部的任务排序与游戏逻辑：`alas.py`（见 [调度器](../entry/alas.md)）；本模块只投递退出事件，不干预任务执行。
 - 配置的语义校验与迁移：`module/config/`；`deploy_settings` 只管部署设置的白名单与类型。
-- MCP 协议与工具实现：`mcp_server_sse.py` 与 `module/mcp/`（见 [MCP SSE 服务器](../entry/mcp-server.md)）；本模块只提供它们调用的鉴权与进程服务。
+- MCP 协议与工具实现：`module/mcp/server_sse.py` 与 `module/mcp/`（见 [MCP SSE 服务器](../entry/mcp-server.md)）；本模块只提供它们调用的鉴权与进程服务。
 
 ## 3. 模块位置
 
@@ -259,7 +259,7 @@ flowchart TD
 | `module/api/lifecycle.py` | lifespan 启动时 `State.init()`、装载 updater 任务与远程访问保活、`restart_processes(runs)`；关闭时逐项回收 |
 | `module/api/update_service.py` | `updater.fetch/apply/cancel` 的门面，与更新器共用 `_update_lock` |
 | `module/api/socket.py` / `router.py` | 预览订阅（`hub.subscribe`）、本机判定与隧道标记（`password_utils`） |
-| `mcp_server_sse.py` + `module/mcp/` | 挂载/独立模式都经 `mcp_auth.authorize` 鉴权、经 `ProcessManager` 启停实例 |
+| `module/mcp/server_sse.py` + `module/mcp/` | 挂载/独立模式都经 `mcp_auth.authorize` 鉴权、经 `ProcessManager` 启停实例 |
 | `gui.py` | 不走本模块的入口，而是消费 `worker_registry`（孤儿回收）与 `State` 事件（热重载） |
 | `alas.py`（worker 内） | `preview.set_task` 上报任务边界；`AzurLaneConfig.stop_event` 消费更新事件 |
 
@@ -350,6 +350,8 @@ stateDiagram-v2
 关联：`DeployConfig.__setattr__`（`module/runtime/config.py`）拦截大写开头且已存在的键，变更即 `write()` 落盘——`updater` 读取 `CheckUpdateInterval` 等属性时每次都 `read()` 最新值，设置页保存后无需重启即对下一次读取生效。`deploy.yaml` 中不属于 `DEPLOY_FIELDS` 的键（如旧版 `Language`/`Theme`）按 `LEGACY_DEPLOY_FIELDS` 兼容解析，不出现在设置表单中。
 
 ## 11. 异常与错误处理
+
+运行监护以当前任务的停机凭据核验强制定时重启。只有模拟器确已停止才进入计划启动流程，启动后由 `Restart` 登录。计划中断单列日报，业务失败和模拟器恢复次数按原规则累计。异地登录开启等待策略时先关闭模拟器，按配置分钟数冷却再启动。
 
 | 异常/场景 | 原因 | 处理 |
 | --- | --- | --- |

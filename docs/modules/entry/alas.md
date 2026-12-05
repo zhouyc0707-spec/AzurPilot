@@ -162,6 +162,7 @@ flowchart TD
 1. **停止检查**：`stop_event` 置位（WebUI 要求更新或停止）则退出循环，进程正常收尾。
 2. **维护等待**：`checker.wait_until_available()` 在服务器维护或状态 API 与网关都不可达时反复退避查询，不推进任务。恢复瞬间（`is_recovered`）刷新配置并注入 `Restart`，因为阻塞期间游戏状态必然已失效。
 3. **计划重启**：`EmulatorManagement_ScheduledEmulatorRestart` 开启时，通过当前设备的 `Connection.get_emulator_uptime()` 读取 Android 的 `/proc/uptime` 第一项，系统连续运行达到 `RestartIntervalHours`（默认 4 小时）就在任务间隙重启模拟器。重新启动脚本不会清零；模拟器系统真正重启后自然重新计时。读取失败只跳过本轮定时判断，不改用调度器启动时间，也不影响正常任务与故障恢复。启动时已达到阈值的实例也会重启，并保留后续 `Restart` 登录任务。
+   已确认的定时重启使用计划中断结果，不计入业务失败或模拟器离线次数。
 4. **选任务**：`get_next_task()`（见下）。
 5. **执行**：刷新 `device.config` 指向最新配置，清除卡死与连点记录，置运行监护为活跃，然后 `run(inflection.underscore(task))`。
 6. **结果结算**：更新失败计数、触发敏感任务停机判断或连续失败强制恢复、按结果重置各计数器，进入下一轮。
@@ -188,9 +189,10 @@ flowchart TD
 
 ### 任务执行 `run(command)`
 
-`run()` 为每次调用创建独立的 `resource_flow.task_session`，再由 `_run()` 执行任务和处理任务级异常。恢复与清油调用各有独立资源归因，不继承上一次任务的奖励状态；返回值仍为三态：
+`run()` 为每次调用创建独立的 `resource_flow.task_session`，再由 `_run()` 执行任务和处理任务级异常。恢复与清油调用各有独立资源归因，不继承上一次任务的奖励状态。任务结果如下：
 
 - `True`：成功（含 `TaskEnd` 正常结束）。
+- `'scheduled_restart'`：运行监护触发强制定时重启导致的计划中断，已完成计划重启并安排 `Restart`；不保存错误日志、不发错误推送，不算业务成功也不计入任务失败或自动恢复报错次数。
 - `'recoverable'`：失败但已就地安排恢复（几乎总是 `task_call('Restart')`），不计入任务失败次数。
 - `False`：不可恢复失败，通常计入失败计数；仓库识别与舰队管理使用下述独立边界。
 

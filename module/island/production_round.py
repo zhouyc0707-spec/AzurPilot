@@ -37,6 +37,14 @@ def invalidates_round(task):
     return task == 'Restart' or (task.startswith('Island') and task not in PRODUCTION_TASKS)
 
 
+def direct_production_enabled(config, task):
+    """只把任务显式选择的直产分支交给独立执行器。"""
+    settings = getattr(config, 'data', {}).get(task, {})
+    if task == 'IslandManufacture' and settings.get('Scheduler', {}).get('Enable') is False:
+        return False
+    return settings.get('IslandDirectProduction', {}).get('Enable') is True
+
+
 def preparation_retry_deadline(owner, task):
     """岛屿生产故障冷却跨游戏重启保留，不阻挡委托、科研或恢复入口。"""
     deadline = getattr(owner, '_island_prepare_retry_at', None)
@@ -45,7 +53,7 @@ def preparation_retry_deadline(owner, task):
     if deadline <= current_time():
         owner._island_prepare_retry_at = None
         return None
-    if task not in PRODUCTION_TASKS:
+    if task not in PRODUCTION_TASKS or direct_production_enabled(owner.config, task):
         return None
     previous = owner.config.cross_get(f'{task}.Scheduler.NextRun')
     if isinstance(previous, str):
@@ -67,6 +75,8 @@ def delay_failed_preparation(owner, task, *, reason='共享准备失败'):
     with config.multi_set():
         for name in PRODUCTION_TASKS:
             scheduler = config.data.get(name, {}).get('Scheduler', {})
+            if direct_production_enabled(config, name):
+                continue
             if name != task and not effective_task_enabled(config.data, name, getattr(config, 'config_name', None)):
                 continue
             tasks.append(name)
@@ -83,6 +93,7 @@ def delay_failed_preparation(owner, task, *, reason='共享准备失败'):
 def select_unfinished_task(config, task, session):
     """跨整点仍先完成旧轮；委托科研等原优先任务不受影响。"""
     if (session is None or not session.valid(config) or task not in PRODUCTION_TASKS
+            or direct_production_enabled(config, task)
             or task in session.pending):
         return task
     for candidate in getattr(config, 'pending_task', ()):
@@ -128,6 +139,9 @@ def collection_config(config, task):
     object.__setattr__(result, 'auto_update', False)
     object.__setattr__(result, 'modified', {})
     object.__setattr__(result, '_scheduler_overrides', {})
+    direct = result.data.get(task, {}).get('IslandDirectProduction')
+    if isinstance(direct, dict):
+        direct['Enable'] = False
     result.bind(task)
     object.__setattr__(result, 'task', name_to_function(task))
     return result
@@ -215,7 +229,8 @@ class IslandProductionRound:
             collect_cn_posts(self.runners, lambda: self._check_stop(config))
         for name, runner in self.runners.items():
             enabled = effective_task_enabled(config.data, name, getattr(config, 'config_name', None))
-            if name == task or (enabled and (task_due(config, name, self.started_at) or has_idle_posts(runner))):
+            if name == task or (enabled and not direct_production_enabled(config, name)
+                                and (task_due(config, name, self.started_at) or has_idle_posts(runner))):
                 self.pending.add(name)
 
         self._check_stop(config)
@@ -272,6 +287,12 @@ class IslandProductionRound:
 def run_production_task(owner, task, cls):
     """接到单个原调度任务后准备或复用本轮；异常不会遗留库存供恢复使用。"""
 
+    if direct_production_enabled(owner.config, task):
+        owner._island_production_round = None
+        try:
+            return cls(config=owner.config, device=owner.device).run()
+        finally:
+            invalidate_progress(getattr(owner.config, 'config_name', None), reason='独立直产后需重新盘点')
     session = getattr(owner, '_island_production_round', None)
     try:
         reason = session.invalid_reason(owner.config, task) if session is not None else None

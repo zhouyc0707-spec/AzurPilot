@@ -167,6 +167,7 @@ class TestOSMapScanCoverage(unittest.TestCase):
             OpsiMeowfficerFarming_StayInZone=True,
             OpsiMeowfficerFarming_ExecuteFixedPatrolScan=False,
             check_task_switch=Mock(),
+            cross_get=Mock(return_value=None),
         )
         runner._meow_target_zone_list = [zone]
         runner._meow_traditional_zone = None

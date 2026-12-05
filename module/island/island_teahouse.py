@@ -141,7 +141,8 @@ class IslandTeahouse(IslandShopBase):
                     continue
                 item = drink.copy()
                 if (self.seasonal_high_priority_drink
-                        and item_name == self.seasonal_high_priority_drink['name']):
+                        and item_name == self.seasonal_high_priority_drink['name']
+                        and not self.direct_production):
                     # 高优先级季节饮品使用固定坐标选择（迎春花茶/西瓜汁/菊花茶）
                     item['selection'] = self.seasonal_high_priority_drink['selection']
                     item['selection_check'] = self.seasonal_high_priority_drink['selection_check']
@@ -319,11 +320,19 @@ class IslandTeahouse(IslandShopBase):
         if getattr(self, 'island_round', None) is not None:
             return super().post_produce(post_id, product, number, time_var_name, product2)
         seasonal_drink_name = self.seasonal_high_priority_drink['name'] if self.seasonal_high_priority_drink else ''
+        if self.direct_production and product != 'spring_flower_tea':
+            return super().post_produce(post_id, product, number, time_var_name, product2)
         if product == seasonal_drink_name:
             number = min(number, self.get_product_production_limit(product))
             post_button = self.posts[post_id]['button']
             self.post_close()
-            self.post_open(post_button)
+            opened = self.post_open(post_button)
+            if self.direct_production:
+                self.device.screenshot()
+                if not opened or not self.direct_post_is_idle():
+                    self.posts[post_id]['status'] = 'none'
+                    self.post_close()
+                    return 0
             self.device.sleep(0.5)
             # 进入商品选择界面（处理选人 + 选商品）
             for _ in self.loop(timeout=120, skip_first=False):
@@ -348,6 +357,8 @@ class IslandTeahouse(IslandShopBase):
             else:
                 raise GameStuckError(f"{self._item_cn(product)}生产派遣流程超时")
             # 检查材料并下单
+            if self.direct_production:
+                return self._produce_direct_meal(post_id, product, number, time_var_name)
             if self.produce_check():
                 logger.warning(f"[岛屿-白熊饮品] 原料不足，无法生产 {self._item_cn(product)}")
                 self.device.click(ISLAND_BACK)

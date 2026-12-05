@@ -56,6 +56,7 @@ def _product(name, selection, selection_check):
     选品图复用上游国际服截图（图标不含文字）。
     库存由共享轮按产地读取，不依赖单品仓库模板；没有岗位图时，在制品保持未知，
     收获前保守暂停该产线追加任务。
+    显式开启直产时使用游戏派遣页确认材料，成品库存不参与排产。
     """
     return {'name': name, 'template': None, 'var_name': name, 'selection': selection,
             'selection_check': selection_check, 'post_action': None}
@@ -124,6 +125,8 @@ class IslandManufacture(IslandShopBase):
                     _product('paper', SELECT_PAPER, SELECT_PAPER_CHECK),
                     _product('notebook', SELECT_NOTEBOOK, SELECT_NOTEBOOK_CHECK),
                     _product('chair_desk', SELECT_CHAIR_DESK, SELECT_CHAIR_DESK_CHECK),
+                    _product('choice_wooden_barrel', SELECT_CHOICE_WOODEN_BARREL, SELECT_CHOICE_WOODEN_BARREL_CHECK),
+                    _product('ornamental_painting', SELECT_ORNAMENTAL_PAINTING, SELECT_ORNAMENTAL_PAINTING_CHECK),
                 ]
             },
             #TEMPLATE_FILTER_ELEMENT 未添加
@@ -133,6 +136,8 @@ class IslandManufacture(IslandShopBase):
                      'var_name': 'filter_element', 'selection': SELECT_FILTER_ELEMENT,
                      'selection_check': SELECT_FILTER_ELEMENT_CHECK, 'post_action': POST_FILTER_ELEMENT},
                     _product('ink_cartridge', SELECT_INK_CARTRIDGE, SELECT_INK_CARTRIDGE_CHECK),
+                    _product('clock', SELECT_CLOCK, SELECT_CLOCK_CHECK),
+                    _product('battery', SELECT_BATTERY, SELECT_BATTERY_CHECK),
                 ]
             },
             'industrial_production': {
@@ -145,6 +150,8 @@ class IslandManufacture(IslandShopBase):
                      'selection_check': SELECT_CUTLERY_CHECK, 'post_action': POST_CUTLERY},
                     _product('charcoal_brush', SELECT_CHARCOAL_BRUSH, SELECT_CHARCOAL_BRUSH_CHECK),
                     _product('cable', SELECT_CABLE, SELECT_CABLE_CHECK),
+                    _product('chemicals', SELECT_CHEMICALS, SELECT_CHEMICALS_CHECK),
+                    _product('gunpowder', SELECT_GUNPOWDER, SELECT_GUNPOWDER_CHECK),
                 ]
             },
             'handmade': {
@@ -160,6 +167,8 @@ class IslandManufacture(IslandShopBase):
                      'selection_check': SELECT_PEANUT_OIL_CHECK, 'post_action': POST_PEANUT_OIL},
                     _product('cloth', SELECT_CLOTH, SELECT_CLOTH_CHECK),
                     _product('rope', SELECT_ROPE, SELECT_ROPE_CHECK),
+                    _product('gloves', SELECT_GLOVES, SELECT_GLOVES_CHECK),
+                    _product('aroma_sachet', SELECT_AROMA_SACHET, SELECT_AROMA_SACHET_CHECK),
                 ]
             }
         }
@@ -439,15 +448,22 @@ class IslandManufacture(IslandShopBase):
                 continue
 
             # 每个产品：进入岗位搜索并选择；找不到则退出岗位重进重试
-            for attempt in range(self.PRODUCT_SELECT_RETRY_LIMIT):
+            retry_limit = 1 if self.direct_production else self.PRODUCT_SELECT_RETRY_LIMIT
+            for attempt in range(retry_limit):
                 # 打开岗位（首次或重进）
                 self.post_close()
-                self.post_open(post_button)
-                self.device.sleep(0.5)
-
-                entered_product_page = False
-                while True:
+                if not self.post_open(post_button):
+                    return None
+                if self.direct_production:
                     self.device.screenshot()
+                    if not self.direct_post_is_idle():
+                        self.post_close()
+                        return None
+
+                for _ in self.loop(timeout=45, skip_first=False):
+                    if self.appear(ERROR1, offset=30):
+                        self.island_error = True
+                        self.raise_if_island_error()
                     if self.appear(ISLAND_GET, offset=(30, 30)):
                         self.handle_island_reward_popup()
                         continue
@@ -457,8 +473,7 @@ class IslandManufacture(IslandShopBase):
                         if not self.post_close():
                             raise GameStuckError(f'{post_id} 占用复核后未能关闭岗位')
                         return None
-                    if self.appear_then_click(ISLAND_POST_SELECT, offset=1):
-                        self.device.sleep(0.5)
+                    if self.appear_then_click(ISLAND_POST_SELECT, offset=1, interval=2):
                         continue
                     if self.appear(ISLAND_SELECT_CHARACTER_CHECK, offset=1):
                         if self.select_character():
@@ -471,27 +486,22 @@ class IslandManufacture(IslandShopBase):
                             return None
                         continue
                     if self.appear(ISLAND_SELECT_PRODUCT_CHECK, offset=1):
-                        entered_product_page = True
                         logger.info(f"[岛屿-制造业] 尝试选择产品: {self._item_cn(product_name)}")
                         selected = self.select_product(selection, selection_check)
-                        self.device.sleep(0.5)
                         break
-
-                if not entered_product_page:
+                else:
+                    logger.warning(f"[岛屿-制造业] {post_id} 进入产物选择页超时")
+                    self.recover_production_dispatch(post_id)
                     return None
 
                 if not selected:
                     # 搜索失败：退出岗位重新进入（重置列表滚动进度），重试同一产品
                     logger.warning(
                         f"[岛屿-制造业] 未能识别到产品选择项: {self._item_cn(product_name)}，"
-                        f"退出岗位重进重试 ({attempt + 1}/{self.PRODUCT_SELECT_RETRY_LIMIT})"
+                        f"退出岗位 ({attempt + 1}/{retry_limit})"
                     )
-                    self.device.click(SELECT_UI_BACK)
-                    self.device.sleep(0.3)
-                    self.wait_until_appear(ISLAND_POSTMANAGE_CHECK)
-                    self.device.sleep(0.5)
-                    self.post_close()
-                    if attempt + 1 >= self.PRODUCT_SELECT_RETRY_LIMIT:
+                    self._return_to_manufacture_posts(product_name)
+                    if attempt + 1 >= retry_limit:
                         # 产品列表里始终找不到，多为岛屿科技尚未解锁（如未解锁的刀叉餐具、鞋靴）。
                         # 记入本批不可用，后续岗位不再重复尝试，改试下一个候选产品
                         self.unavailable_products.add(product_name)
@@ -508,24 +518,30 @@ class IslandManufacture(IslandShopBase):
                     self.unavailable_products.add(product_name)
                     logger.info(f"[岛屿-制造业] 材料不足，跳过产品: {self._item_cn(product_name)}")
                     # 退出岗位，下一个产品重新进入时列表滚动进度已重置
-                    self.device.click(SELECT_UI_BACK)
-                    self.device.sleep(0.3)
-                    self.wait_until_appear(ISLAND_POSTMANAGE_CHECK)
-                    self.device.sleep(0.5)
-                    self.post_close()
+                    self._return_to_manufacture_posts(product_name)
                     break  # 跳出重试循环 -> 下一个产品
 
                 # 材料充足，派遣生产
                 self.appear_then_click(POST_MAX)
-                self.device.click(POST_ADD_ORDER)
-                logger.info(f"[岛屿-制造业] 选择产品成功: {self._item_cn(product_name)}")
-                self.wait_until_appear(ISLAND_POSTMANAGE_CHECK)
-                self.device.sleep(0.5)
-                self.post_close()
+                if self.direct_production:
+                    if not self.confirm_production_dispatch(product_name):
+                        self.unavailable_products.add(product_name)
+                        self._return_to_manufacture_posts(product_name)
+                        break
+                    self.post_close()
+                else:
+                    self.device.click(POST_ADD_ORDER)
+                    self.wait_until_appear(ISLAND_POSTMANAGE_CHECK)
+                    self.device.sleep(0.5)
+                    self.post_close()
 
                 # 获取生产时间和数量
-                self.post_open(post_button)
-                image = self.device.screenshot()
+                if self.direct_production:
+                    self.open_confirmed_working_post(post_button, product_name)
+                    image = self.device.image
+                else:
+                    self.post_open(post_button)
+                    image = self.device.screenshot()
                 ocr_post_number = Digit(OCR_POST_NUMBER, letter=(57, 58, 60), threshold=100,
                                         alphabet='0123456789')
                 actual_number = ocr_post_number.ocr(image)
@@ -534,12 +550,8 @@ class IslandManufacture(IslandShopBase):
                 finish_time = current_time() + time_value
 
                 # 设置时间变量
-                import re
-                match = re.search(r'POST(\d+)', post_id)
-                if match:
-                    post_num = match.group(1)
-                    time_var_name = f'{self.time_prefix}{post_num}'
-                    setattr(self, time_var_name, finish_time)
+                post_num = list(self.posts).index(post_id) + 1
+                setattr(self, f'{self.time_prefix}{post_num}', finish_time)
 
                 self.posts[post_id]['status'] = 'working'
                 logger.info(f"[岛屿-制造业] 已安排生产：{self._item_cn(product_name)} x{actual_number}")
@@ -549,6 +561,18 @@ class IslandManufacture(IslandShopBase):
         # 所有产品都无法选择或材料不足
         logger.info("[岛屿-制造业] 所有产品都无法选择或材料不足")
         return None
+
+    def _return_to_manufacture_posts(self, product):
+        if self.direct_production:
+            self.recover_production_dispatch(product)
+        else:
+            self.device.click(SELECT_UI_BACK)
+            self.device.sleep(0.3)
+            self.wait_until_appear(ISLAND_POSTMANAGE_CHECK)
+            self.device.sleep(0.5)
+            self.post_close()
+        for _ in range(self.post_manage_swipe_count):
+            self.post_manage_up_swipe(450)
 
     def configured_product_list(self, category):
         """按 <产线>.Products 配置的顺序返回该产线的产品列表。
@@ -626,7 +650,7 @@ class IslandManufacture(IslandShopBase):
         # 检查库存iron_nail
         iron_nail_stock = self.warehouse_counts.get('iron_nail', 0)
         # 根据规则选择产品：铁钉足够时优先餐具；餐具未解锁或材料不足时继续生产铁钉，岗位不空闲
-        if iron_nail_stock >= 20:
+        if self.direct_production or iron_nail_stock >= 20:
             items = {item['name']: item for item in self.manufacture['industrial_production']['items']}
             product_list = [items['cutlery'], items['iron_nail']]
         else:
@@ -660,7 +684,7 @@ class IslandManufacture(IslandShopBase):
                 product_list.append(item)
 
         # 如果leather库存>=10，则生产boot
-        if leather_stock >= 10:
+        if self.direct_production or leather_stock >= 10:
             boot_item = [item for item in self.manufacture['handmade']['items']
                          if item['name'] == 'boot'][0]
             product_list.append(boot_item)
@@ -805,7 +829,6 @@ class IslandManufacture(IslandShopBase):
                     and getattr(self, '_round_prepared', False))
         if not prepared:
             self._unknown_working_categories.clear()
-        if not prepared:
             self.post_check_meal.clear()
             self._post_check_contributions = {}
             self._post_time_vars = {}
@@ -835,7 +858,9 @@ class IslandManufacture(IslandShopBase):
         # 判断是否有需要安排的任务
         idle_posts = self.get_idle_posts()
         if idle_posts:
-            if getattr(self, 'island_round', None) is not None:
+            if self.direct_production:
+                logger.info("[岛屿-制造业] 直产模式：跳过仓库扫描，在派遣页检查材料")
+            elif getattr(self, 'island_round', None) is not None:
                 self._load_round_stock()
             else:
                 self.get_warehouse_counts()

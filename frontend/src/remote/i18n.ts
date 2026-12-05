@@ -45,6 +45,7 @@ export const pairCopy: Record<Language, Copy> = {
     noDevices: '还没有授权过设备喵',
     scanGuide: '用手机扫描二维码喵',
   },
+  'zh-CN-neko': zh,
   'zh-TW': {
     title: '與 AzurPilot for Android 配對', start: '開始配對', refresh: '重新產生',
     hint: '在 AzurPilot for Android 中掃描 QR Code，或輸入下方的六位配對碼。', waiting: '等待 AzurPilot for Android 連線',

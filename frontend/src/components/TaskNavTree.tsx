@@ -7,6 +7,7 @@ import { MarqueeText } from './MarqueeText'
 import { NavLink, useLocation, useParams } from 'react-router-dom'
 import { Anchor, CalendarDays, ChevronDown, Compass, Gift, Palmtree, Search, Settings2, Ship, Sparkles, Swords, Wrench, type LucideIcon } from 'lucide-react'
 import { useApp } from '../app/context'
+import {usesLegacyLayout} from '../app/theme'
 import { taskNavItems, taskLabel } from './taskNavItems'
 import { SearchHits } from './SearchHits'
 import { Input } from './ui/input'
@@ -21,9 +22,10 @@ const groupIcons: Record<string, LucideIcon> = {
  *
  * 展开状态只记「用户点开过的分组」；当前任务所在的分组始终展开，
  * 搜索时命中的分组也一律展开，清空搜索后回到用户自己的展开选择。
+ * 舰队功能使用独立页面，此处只展示其余任务分组。
  */
 export function TaskNavTree({ defaultOpenKey, onNavigate }: { defaultOpenKey?: string; onNavigate?: () => void } = {}) {
-  const { schema, t, ui } = useApp()
+  const { schema, t, ui, theme } = useApp()
   const { instance } = useParams()
   const location = useLocation()
   const base = instance ? `/i/${instance}` : ''
@@ -65,9 +67,9 @@ export function TaskNavTree({ defaultOpenKey, onNavigate }: { defaultOpenKey?: s
 
       <SearchHits search={search} onNavigate={onNavigate}/>
 
-      <nav className="task-nav">
+      <div className="task-nav">
         {schema &&
-          Object.entries(schema.menu).map(([key, group]) => {
+          Object.entries(schema.menu).filter(([key]) => (key !== 'FleetManagement' || usesLegacyLayout(theme))).map(([key, group]) => {
             const items = taskNavItems(key, group.tasks)
             const tasks = keyword ? items.filter(matches) : items
             if (!tasks.length) return null
@@ -95,7 +97,7 @@ export function TaskNavTree({ defaultOpenKey, onNavigate }: { defaultOpenKey?: s
                   aria-controls={`task-group-${key}`}
                 >
                   <GroupIcon size={18} className="task-group-icon" />
-                  <MarqueeText className="task-group-title" text={t(`Menu.${key}.name`)}/>
+                  <MarqueeText className="task-group-title" text={key === 'FleetManagement' ? ui('nav.fleetLegacy') : t(`Menu.${key}.name`)}/>
                   <ChevronDown size={13} className="task-group-arrow" />
                 </button>
                 <div className={'task-submenu-list' + (isExpanded ? ' expanded' : '')} id={`task-group-${key}`}>
@@ -118,7 +120,7 @@ export function TaskNavTree({ defaultOpenKey, onNavigate }: { defaultOpenKey?: s
               </div>
             )
           })}
-      </nav>
+      </div>
     </div>
   )
 }

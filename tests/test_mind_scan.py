@@ -92,7 +92,7 @@ class ScanFailureTests(unittest.TestCase):
         database.review([dict(id=row['id'], accept=True) for row in pending['pending_changes']],
                         dock_data.read_snapshot(pending)['revision'], pending['pending_revision'])
         database_before = database.path.read_bytes()
-        config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=95, Dock_MaxLevel=120,
+        config = SimpleNamespace(config_name='testpilot', Dock_MinLevel=95, Dock_MaxLevel=120, Dock_OverwriteScan=False,
                                  data={'MindCalculatorScan': {'MindCalculator': {'Result': {'ships': [
                                      {'name': '拉菲', 'level': 100, 'source': '旧清单'}]}}}}, modified={})
         previous = copy.deepcopy(config.data)
@@ -101,26 +101,23 @@ class ScanFailureTests(unittest.TestCase):
         scanner.ui_ensure, scanner.dock_reset, scanner.dock_sort_method_dsc_set = Mock(), Mock(), Mock()
         scanner._prune_scan_evidence = Mock()
         scanner._close_search = Mock()
+        scanner._read_capacity = Mock(return_value=1)
         scanner.appear = Mock(return_value=False)
         for error, message in ((MindCalculatorScanError('离线中止'), '离线中止'),
                                (MemoryError('模拟分配失败'), '内存不足.*保留共享扫描数据')):
             with self.subTest(error=type(error).__name__):
-                scanner._scan_pages = Mock(side_effect=error)
+                scanner._scan_continuous = Mock(side_effect=error)
                 with patch('module.config.utils.filepath_config', return_value=str(config_path)), \
                         patch('module.retire.dock_scan.server.server', 'cn'), \
-                        patch('module.retire.dock_scan.DOCK_SCROLL') as scroll, patch('module.ocr.al_ocr.AlOcr') as ocr, \
-                        patch('module.retire.enhancement.OCR_DOCK_AMOUNT.ocr', return_value=(1, 0, 1)):
-                    scroll.appear.return_value = scroll.at_top.return_value = True
-                    scroll.total = 565
-                    scroll.match_color.return_value = np.arange(565) < 25
+                        patch('module.ocr.al_ocr.AlOcr') as ocr:
                     with self.assertRaisesRegex(MindCalculatorScanError, message):
                         scanner.run()
                 self.assertEqual(config.data, previous)
                 self.assertEqual(database.path.read_bytes(), database_before)
                 self.assertEqual(config.modified, {})
                 scanner._prune_scan_evidence.assert_not_called()
-                self.assertEqual(ocr.call_args_list, [call(config=config, name='ppocr_v6', save_debug_images=False),
-                                                      call(config=config, name='azur_lane', save_debug_images=False)])
+                self.assertEqual(ocr.call_args_list, [call(config=config, name='azur_lane', save_debug_images=False),
+                                                      call(config=config, name='ppocr_v6', save_debug_images=False)])
 
     def check_suffix_reread(self, recovered, signatures=None, extra_screenshots=0, kind='suffix', capture_error=False):
         import copy
@@ -581,31 +578,36 @@ class LevelRetryTests(unittest.TestCase):
     def test_three_failed_reads_do_not_save_partial_scan_or_replace_previous_result(self):
         from module.exception import MindCalculatorScanError
         from module.retire.assets import DOCK_EMPTY
+        from module.retire.dock_card_grid import CardBox
 
         saved = {'ships': [{'name': '拉菲', 'level': 100}], 'updated_at': '旧结果'}
         scanner = self.scanner()
         scanner.config = SimpleNamespace(
             Emulator_ControlMethod='MaaTouch', Dock_MinLevel=95, Dock_MaxLevel=120,
+            Dock_OverwriteScan=False, Dock_ScanAttributes=True, Dock_ScanSkills=True, stop_event=None,
             config_name='testpilot', data={'MindCalculatorScan': {'MindCalculator': {'Result': deepcopy(saved)}}},
             save=Mock(), modified={},
         )
         scanner.ui_ensure = scanner.dock_reset = scanner.dock_sort_method_dsc_set = Mock()
         scanner._close_search = Mock()
-        scanner.appear = Mock(side_effect=lambda button: button is not DOCK_EMPTY)
+        scanner.appear = Mock(side_effect=lambda button, **kwargs: button is not DOCK_EMPTY)
+        scanner._attribute_set = Mock()
+        scanner._read_capacity = Mock(return_value=5)
+        scanner._capture_dock = Mock(return_value=np.zeros((675, 1160, 3), dtype=np.uint8))
+        boxes = [CardBox(0, i, (i * 165, 0, i * 165 + 146, 227)) for i in range(5)]
         with patch('module.retire.dock_scan.server.server', 'cn'), \
-                patch('module.retire.dock_scan.DOCK_SCROLL.set_top'), \
-                patch('module.retire.dock_scan.DOCK_SCROLL.at_top', return_value=True), \
-                patch('module.retire.enhancement.OCR_DOCK_AMOUNT.ocr', return_value=(5, 0, 5)), \
+                patch('module.retire.dock_scan.find_card_boxes', return_value=boxes), \
                 patch('module.retire.dock_scan.FleetDatabase') as database, \
-                patch('module.retire.dock_scan.Timer', ImmediateScanTimer), \
+                patch('module.ocr.al_ocr.AlOcr'), \
                 patch('module.retire.dock_scan.recognize_cards', side_effect=[
                     self.current_card(False), self.current_card(False), self.current_card(False),
                 ]) as recognize:
             database.return_value.load.return_value = dict(snapshot=None, technology={})
-            with self.assertRaisesRegex(MindCalculatorScanError, '304px 行第 5 列'):
+            with self.assertRaisesRegex(MindCalculatorScanError, '第 1 行第 5 列等级未确认'):
                 scanner.run()
         database.return_value.save_scan.assert_not_called()
         self.assertEqual(recognize.call_count, 3)
+        self.assertEqual(scanner._capture_dock.call_count, 3)
         scanner.config.save.assert_not_called()
         self.assertEqual(scanner.config.modified, {})
         self.assertEqual(scanner.config.data['MindCalculatorScan']['MindCalculator']['Result'], saved)

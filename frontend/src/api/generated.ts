@@ -4,7 +4,7 @@ export interface Parameters {
   "launcher.autostart.set": { enabled: boolean }
   "launcher.command.get": { commandId: string }
   "system.ping": Record<string, never>
-  "schema.get": { language?: "zh-CN" | "zh-MIAO" | "en-US" | "ja-JP" | "zh-TW" }
+  "schema.get": { language?: "zh-CN" | "zh-MIAO" | "en-US" | "ja-JP" | "zh-TW" | "zh-CN-neko" }
   "search.content": { query: string }
   "instances.list": Record<string, never>
   "instances.create": { name: string; source?: string | null; import_file?: string | null; emulator?: { serial: string; package_name: string; server_name: string } | null }
@@ -13,16 +13,17 @@ export interface Parameters {
   "instances.delete": { instance: string; revision: string }
   "config.get": { instance: string }
   "config.export": { instance: string }
-  "config.patch": { instance: string; revision?: string | null; changes: Array<{ path: string; value: unknown }> }
+  "config.patch": { instance: string; revision?: string | null; changes: Array<{ path: string; value: unknown; expected?: unknown }> }
   "fleetTraining.reset": { instance: string; revision: string }
   "overview.get": { instance: string }
   "emulator.status": { instance: string }
   "dock.report": { instance: string }
   "dock.importLegacy": { instance: string; revision: string }
-  "dock.configure": { instance: string; min_level: number; max_level: number }
-  "dock.patch": { instance: string; revision: string; changes: Array<{ id?: number | null; delete?: boolean; group_type?: number | null; name?: string; level?: number; rarity?: "" | "N" | "R" | "SR" | "SSR" | "UR"; base_rarity?: "" | "N" | "R" | "SR" | "SSR" | "UR"; extra_exp?: number | null; full_star?: boolean | null; form?: "base" | "retrofit" | null; review?: boolean; source?: string }> }
-  "dock.stageImport": { instance: string; revision: string; ships: Array<{ name: string; level: number; rarity?: "" | "N" | "R" | "SR" | "SSR" | "UR"; base_rarity?: "" | "N" | "R" | "SR" | "SSR" | "UR"; extra_exp?: number | null; review?: boolean; source?: string; group_type?: number | null; full_star?: boolean | null; form?: "base" | "retrofit" | null }> }
+  "dock.configure": { instance: string; min_level: number; max_level: number; scan_attributes?: boolean; scan_skills?: boolean; overwrite_scan?: boolean }
+  "dock.patch": { instance: string; revision: string; changes: Array<{ affinity?: number | null; oil?: number | null; power?: number | null; skills?: Array<number | null> | null; base_stats?: { durability?: number; cannon?: number; torpedo?: number; air?: number; reload?: number; antiaircraft?: number; dodge?: number; antisub?: number } | null; detail_updated_at?: string | null; stars?: number | null; max_stars?: number | null; id?: number | null; delete?: boolean; group_type?: number | null; name?: string; level?: number; rarity?: "" | "N" | "R" | "SR" | "SSR" | "UR"; base_rarity?: "" | "N" | "R" | "SR" | "SSR" | "UR"; extra_exp?: number | null; full_star?: boolean | null; form?: "base" | "retrofit" | null; review?: boolean; source?: string }> }
+  "dock.stageImport": { instance: string; revision: string; ships: Array<{ affinity?: number | null; oil?: number | null; power?: number | null; skills?: Array<number | null> | null; base_stats?: { durability?: number; cannon?: number; torpedo?: number; air?: number; reload?: number; antiaircraft?: number; dodge?: number; antisub?: number } | null; detail_updated_at?: string | null; stars?: number | null; max_stars?: number | null; name: string; level: number; rarity?: "" | "N" | "R" | "SR" | "SSR" | "UR"; base_rarity?: "" | "N" | "R" | "SR" | "SSR" | "UR"; extra_exp?: number | null; review?: boolean; source?: string; group_type?: number | null; full_star?: boolean | null; form?: "base" | "retrofit" | null }> }
   "dock.review": { instance: string; revision: string; pending_revision: string; decisions: Array<{ id: string; accept: boolean; ship_id?: number | null }> }
+  "dock.applyPending": { instance: string; revision: string; pending_revision: string }
   "mind.catalog": { instance: string }
   "fleetTech.catalog": { instance: string }
   "fleetTech.report": { instance: string }
@@ -57,7 +58,7 @@ export interface Parameters {
   "opsi.simulator.figure": { instance: string }
   "preview.capture": { instance: string }
   "statistics.refreshLoot": { instance: string }
-  "statistics.report": { instance: string; category?: "resources" | "action" | "opsi" | "commission" | "ships" | "loot" | "research" | "storage"; month?: string | null; days?: number; period?: "day" | "week" | "month"; series?: number; scope?: "series" | "consumable"; task?: string | null; include_series?: boolean }
+  "statistics.report": { instance: string; category?: "resources" | "action" | "opsi" | "commission" | "ships" | "loot" | "research" | "storage"; month?: string | null; days?: number; period?: "day" | "week" | "month"; series?: number; scope?: "series" | "consumable"; task?: string | null; include_series?: boolean; storage_item?: string | null }
   "statistics.legacy": { instance: string; month?: string | null }
   "statistics.akashiRecord": { instance: string; scope: "monthly" | "history" }
   "statistics.meowScreenshotFolder.open": { instance: string; item: "GearDesignPlanT5" | "OrdnanceTestingReportT4" | "Plate" | "CoordinateObscure" | "CoordinateAbyssal" | "CatT3"; month: string }

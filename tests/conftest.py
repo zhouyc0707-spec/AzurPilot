@@ -49,6 +49,19 @@ def pytest_sessionfinish():
     _sqlite_temp.cleanup()
 
 
+def pytest_runtest_setup(item):
+    """Windows 的 patch.dict 恢复环境时会从原生环境删除空值，需保持子进程继承一致。"""
+    if os.name == 'nt':
+        import ctypes
+        setter = ctypes.windll.kernel32.SetEnvironmentVariableW
+        setter.argtypes = (ctypes.c_wchar_p, ctypes.c_wchar_p)
+        setter.restype = ctypes.c_int
+        for name, value in os.environ.items():
+            if value == '':
+                if not setter(name, ''):
+                    raise ctypes.WinError()
+
+
 def _do_cleanups(self):
     """在临时目录自身的清理动作前登记存储清理。"""
     self.addCleanup(_cleanup_storage)

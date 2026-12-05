@@ -1,5 +1,5 @@
 /** 统计自动刷新合并为至多每两秒一次；隐藏停刷，恢复立即补查。 */
-export function createStatisticsRefresh(load: (silent: boolean) => Promise<void>) {
+export function createStatisticsRefresh(load: (silent: boolean) => Promise<void>, {loadOnStart = true} = {}) {
   let active = true
   let running = false
   let pending = false
@@ -34,7 +34,7 @@ export function createStatisticsRefresh(load: (silent: boolean) => Promise<void>
     if (!document.hidden) refresh(true)
   }
   document.addEventListener('visibilitychange', visibility)
-  refresh(true)
+  if (loadOnStart) refresh(true)
   return {
     notify: () => refresh(),
     dispose: () => {

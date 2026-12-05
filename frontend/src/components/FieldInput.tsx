@@ -9,6 +9,7 @@ import { Switch } from './task-ui/switch'
 import type { Value } from '../api/types'
 import { lazy, Suspense } from 'react'
 import { AutoTextarea } from './AutoTextarea'
+import { TaskPriorityEditor } from './TaskPriorityEditor'
 import { useApp } from '../app/context'
 import { taskPriorityText, translatedTaskPriority } from '../config/taskPriorityText'
 
@@ -16,7 +17,7 @@ const YamlEditor = lazy(() => import('./YamlEditor').then(module => ({default: m
 const FilterEditor = lazy(() => import('./FilterEditor').then(module => ({default: module.FilterEditor})))
 
 interface Props {
-  id: string; value: Value; onChange: (value: Value) => void; type?: string
+  id: string; value: Value; defaultValue?: Value; onChange: (value: Value) => void; type?: string
   options?: Value[]; disabled?: boolean; label: string; mode?: string; translateOption?: (value: Value) => string
   preserveText?: boolean; invalid?: boolean; resubmitOnEdit?: boolean
 }
@@ -33,6 +34,7 @@ interface Props {
 export function FieldInput({
   id,
   value,
+  defaultValue,
   onChange,
   type,
   options,
@@ -116,6 +118,19 @@ export function FieldInput({
           </option>
         ))}
       </Select>
+    )
+  }
+  if (type === 'task_priority' && !usesLegacyLayout(theme)) {
+    return (
+      <TaskPriorityEditor
+        id={id}
+        value={String(value ?? '')}
+        defaultValue={typeof defaultValue === 'string' ? defaultValue : undefined}
+        disabled={disabled}
+        label={label}
+        invalid={invalid}
+        onChange={onChange}
+      />
     )
   }
 

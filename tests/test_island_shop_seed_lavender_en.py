@@ -13,8 +13,6 @@ import numpy as np
 
 import module.config.server as server
 
-server.server = 'en'
-
 from module.base.button import Button
 from module.base.utils import load_image
 from module.island.island import ISLAND_SHOP_ITEM_SEARCH_OFFSET, ISLAND_SHOP_ITEM_SIMILARITY, Island, shop_item_color_matches

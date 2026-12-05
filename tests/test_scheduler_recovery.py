@@ -12,12 +12,14 @@ from module.config.config import TaskEnd
 from module.exception import (
     AutoSearchSetError,
     EmulatorNotRunningError,
+    EmulatorOpBusy,
     FleetManagementError,
     GameBugError,
     GameNotRunningError,
     GamePageUnknownError,
     GameStuckError,
     GameTooManyClickError,
+    HardNotSatisfied,
     MindCalculatorScanError,
     RequestHumanTakeover,
     ScriptError,
@@ -45,6 +47,7 @@ class TestSchedulerRecovery(unittest.TestCase):
         script.__dict__['config'] = Mock(
             DailySummary_Enable=False,
             EmulatorManagement_ScheduledEmulatorRestart=False,
+            EmulatorManagement_RestartIntervalHours=8,
             Scheduler_PushNotification=False,
             Error_StrictRestart=strict,
             Error_TaskRestartLimit=0,
@@ -84,7 +87,7 @@ class TestSchedulerRecovery(unittest.TestCase):
 
         self.run_tasks(script, ['Restart', 'Commission'])
 
-        script._try_restart_emulator.assert_called_once_with()
+        script._try_restart_emulator.assert_called_once_with(planned=True)
         script.config.task_call.assert_called_once_with('Restart')
         script.restart.assert_called_once_with()
         script.commission.assert_not_called()
@@ -115,11 +118,11 @@ class TestSchedulerRecovery(unittest.TestCase):
             events.append('任务结束')
 
         script.commission.side_effect = task
-        script._try_restart_emulator.side_effect = lambda: events.append('重启模拟器') or True
+        script._try_restart_emulator.side_effect = lambda *, planned: events.append('重启模拟器') or True
         self.run_tasks(script, ['Commission', 'Restart'])
 
         self.assertEqual(events, ['任务开始', '任务结束', '重启模拟器'])
-        script._try_restart_emulator.assert_called_once_with()
+        script._try_restart_emulator.assert_called_once_with(planned=True)
 
     def test_failed_scheduled_restart_keeps_task_running_and_retries(self):
         script = self.make_script()
@@ -260,7 +263,7 @@ class TestSchedulerRecovery(unittest.TestCase):
         self.run_tasks(script, ['Commission'])
 
         script._get_emulator_uptime.assert_called_once_with()
-        script._try_restart_emulator.assert_called_once_with()
+        script._try_restart_emulator.assert_called_once_with(planned=True)
         script.config.task_call.assert_called_once_with('Restart')
         script.get_next_task.assert_not_called()
 
@@ -494,14 +497,14 @@ class TestSchedulerRecovery(unittest.TestCase):
         script.config.task_call.assert_not_called()
         self.assertIsNone(script._watchdog_scheduled_restart_receipt)
 
-    def test_forced_restart_daily_summary_is_recoverable_not_failed_or_completed(self):
+    def test_forced_restart_daily_summary_records_the_planned_interruption(self):
         script = self.make_script()
         service = Mock()
         script._get_daily_summary_service = Mock(return_value=service)
         AzurLaneAutoScript._record_daily_summary_task_finish(
             script, 'test-run', 'scheduled_restart', datetime.now(),
         )
-        self.assertEqual(service.store.record_task_finish.call_args.args[3], 'recoverable')
+        self.assertEqual(service.store.record_task_finish.call_args.args[3], 'scheduled_restart')
 
     def test_sensitive_failure_notifications_are_preserved_when_recovery_is_disabled(self):
         script = self.make_script(strict=True, sensitive=True)
@@ -560,6 +563,7 @@ class TestSchedulerRecovery(unittest.TestCase):
         del script.__dict__['_try_restart_emulator']
         script.config.task.command = 'Commission'
         script.config.Error_AdbOfflineThreshold = 3
+        script.config.Error_LowPushMode = False
         connected_device = Mock()
         with (
             patch(
@@ -568,6 +572,7 @@ class TestSchedulerRecovery(unittest.TestCase):
             ) as device_class,
             patch('module.device.platform.Platform') as platform_class,
         ):
+            platform_class.return_value.emulator_start.return_value = True
             self.run_tasks(script, ['Commission', 'Restart'])
 
         self.assertEqual(device_class.call_args_list, [
@@ -581,6 +586,43 @@ class TestSchedulerRecovery(unittest.TestCase):
         script.restart.assert_called_once_with()
         script.commission.assert_not_called()
         self.assertEqual(self.sleep.call_args_list, [call(5), call(20)])
+        self.assertEqual(self.notify.call_count, 2)
+        self.assertIn('正在尝试重启模拟器', self.notify.call_args_list[0].kwargs['content'])
+        self.assertIn('模拟器重启成功', self.notify.call_args_list[1].kwargs['content'])
+
+    def test_offline_restart_reports_attempt_and_result_in_order(self):
+        for started, low_push, expected in (
+            (True, False, '模拟器重启成功'),
+            (False, False, '本次模拟器重启失败'),
+            (None, False, '未能确认模拟器上线'),
+            (True, True, None),
+        ):
+            with self.subTest(started=started, low_push=low_push):
+                script = self.make_script()
+                del script.__dict__['_try_restart_emulator']
+                script.config.Error_AdbOfflineThreshold = 3
+                script.config.Error_LowPushMode = low_push
+                script.commission.side_effect = EmulatorNotRunningError('设备离线')
+                script.device.emulator_start.return_value = started
+                self.notify.reset_mock()
+                self.webui.reset_mock()
+                recovery = Mock()
+                recovery.attach_mock(self.notify, 'push')
+                recovery.attach_mock(self.webui, 'webui')
+                recovery.attach_mock(script.device.emulator_stop, 'stop')
+                recovery.attach_mock(script.device.emulator_start, 'start')
+                recovery.attach_mock(script.config.task_call, 'schedule')
+
+                self.assertEqual(script.run('commission', skip_first_screenshot=True), 'recoverable')
+                script.config.task_call.assert_called_once_with('Restart')
+                steps = [entry[0] for entry in recovery.mock_calls]
+                if low_push:
+                    self.assertEqual(steps, ['stop', 'start', 'schedule'])
+                else:
+                    self.assertEqual(steps, ['push', 'webui', 'stop', 'start', 'push', 'webui', 'schedule'])
+                    self.assertIn('正在尝试重启模拟器', self.notify.call_args_list[0].kwargs['content'])
+                    self.assertIn(expected, self.notify.call_args.kwargs['content'])
+                    self.assertIn(expected, self.webui.call_args.kwargs['content'])
 
     def test_mind_scan_recognition_failure_reports_cause_without_restart(self):
         script = self.make_script()
@@ -748,7 +790,10 @@ class TestSchedulerRecovery(unittest.TestCase):
                 script.commission.side_effect = error_type('运行环境未恢复')
                 self.run_tasks(script, ['Commission'])
 
-                script._try_restart_emulator.assert_called_once_with()
+                if error_type is EmulatorNotRunningError:
+                    script._try_restart_emulator.assert_called_once_with(notify_offline=True)
+                else:
+                    script._try_restart_emulator.assert_called_once_with()
                 script.config.task_delay.assert_not_called()
                 self.assertEqual(script.task_restart_record, {'Commission': 1})
 
@@ -1080,7 +1125,7 @@ class TestSchedulerRecovery(unittest.TestCase):
         with patch('alas.get_server_next_update', return_value=tomorrow):
             self.run_tasks(script, ['Commission'])
         self.assertEqual(recovery.mock_calls, [
-            call.emulator(), call.game('Restart'),
+            call.emulator(notify_offline=True), call.game('Restart'),
         ])
         self.assertEqual(script.task_restart_record, {})
 
@@ -1090,6 +1135,7 @@ class TestSchedulerRecovery(unittest.TestCase):
         from module.log_res import LogRes
         from module.persistence.write_queue import write_queue
         from module.scheduler.store import ProgramStore
+        from module.persistence.write_queue import write_queue
 
         directory = Path(self.enterContext(TemporaryDirectory())) / 'config'
         store = ProgramStore(directory)
@@ -1198,6 +1244,154 @@ class TestSchedulerRecovery(unittest.TestCase):
         next_update.assert_called_once_with('00:00')
         script.config.task_delay.assert_called_once_with(
             target=now + timedelta(days=1), task='Commission')
+
+    def test_force_scheduled_restart_skips_error_log_notifications_and_failure_counts(self):
+        """运行监护触发的强制定时重启不保存错误日志、不计入报错、不发错误推送。"""
+        for error_type in (EmulatorNotRunningError, GameNotRunningError, RequestHumanTakeover):
+            for handle_error in (True, False):
+                with self.subTest(error=error_type.__name__, handle_error=handle_error):
+                    self.logger.reset_mock()
+                    self.notify.reset_mock()
+                    self.webui.reset_mock()
+                    script = self.make_script()
+                    script.config.Error_HandleError = handle_error
+                    script.config.Scheduler_PushNotification = True
+                    script.config.Error_TaskRestartLimit = 2
+                    script.failure_record['Commission'] = 1
+                    script._get_emulator_uptime = Mock(return_value=0)
+
+                    def interrupt_task():
+                        self.arm_forced_stop(script)
+                        script.config.Error_HandleError = handle_error
+                        error = error_type('模拟强制定时重启导致的连接断开')
+                        if error_type is RequestHumanTakeover:
+                            raise error from ConnectionError('已确认停机后连接断开')
+                        raise error
+
+                    script.commission.side_effect = interrupt_task
+                    script.stop_event = threading.Event()
+                    script.get_next_task = Mock(side_effect=['Commission', 'Restart'])
+                    script.restart.side_effect = script.stop_event.set
+                    result = script.loop()
+
+                    self.assertIsNone(result)
+                    script.save_error_log.assert_not_called()
+                    self.logger.error_context.assert_not_called()
+                    self.logger.exception_context.assert_not_called()
+                    self.logger.critical.assert_not_called()
+                    # 只允许后续 Restart 正常完成的推送；计划中断本身不产生业务或故障推送。
+                    self.notify.assert_called_once()
+                    self.assertIn('重启设置 成功', self.notify.call_args.kwargs['title'])
+                    self.webui.assert_not_called()
+                    script._start_emulator_after_long_wait.assert_called_once()
+                    script._try_restart_emulator.assert_not_called()
+                    script.config.task_call.assert_called_once_with('Restart')
+                    self.assertEqual(script.failure_record['Commission'], 1)
+                    self.assertEqual(script.task_restart_record, {})
+                    self.assertEqual(script.consecutive_adb_offline, 0)
+                    self.assertEqual(
+                        script._record_daily_summary_task_finish.call_args_list[0].args[1],
+                        'scheduled_restart',
+                    )
+
+    def test_force_scheduled_restart_does_not_mask_script_or_unknown_errors(self):
+        """计划中断标记不得吞掉 ScriptError、业务识别异常或未知脚本错误。"""
+        for error_type in (ScriptError, RuntimeError, GameStuckError, HardNotSatisfied):
+            with self.subTest(error=error_type.__name__):
+                script = self.make_script()
+                script._emulator_op_with_timeout = Mock()
+                with patch('module.device.platform.Platform'):
+                    script._watchdog_recover(
+                        14400, reason='force_scheduled_restart', task_name='Commission',
+                    )
+                script.commission.side_effect = error_type('真实异常')
+
+                outcome = script.run('Commission')
+
+                self.assertEqual(outcome, 'recoverable')
+                script.save_error_log.assert_called_once_with()
+
+    def test_force_scheduled_restart_completes_at_next_loop_if_task_finishes_first(self):
+        """任务在断连前自然结束时，下一轮主循环直接消费计划重启标记，避免下一任务报错。"""
+        script = self.make_script()
+        script._get_emulator_uptime = Mock(return_value=0)
+
+        def finish_right_after_stop():
+            self.arm_forced_stop(script)
+
+        script.commission.side_effect = finish_right_after_stop
+        script.get_next_task = Mock(side_effect=['Commission', 'Restart'])
+        script.stop_event = threading.Event()
+        script.restart.side_effect = script.stop_event.set
+
+        script.loop()
+
+        script.save_error_log.assert_not_called()
+        self.notify.assert_not_called()
+        self.webui.assert_not_called()
+        script._start_emulator_after_long_wait.assert_called_once()
+        script._try_restart_emulator.assert_not_called()
+        script.config.task_call.assert_called_once_with('Restart')
+
+    def test_force_scheduled_restart_global_disconnect_skips_error_log_and_backoff(self):
+        """强制定时重启在 run() 外层触发设备离线时，同样不记为全局失败也不退避。"""
+        script = self.make_script()
+        self.arm_forced_stop(script)
+        script._watchdog_active = False
+        script._get_emulator_uptime = Mock(return_value=0)
+        script.device.stuck_record_clear.side_effect = [EmulatorNotRunningError('设备离线'), None]
+
+        # 跳过顶部主动消费，专门验证 loop() 外层异常分支的兜底保护。
+        orig_consume = script._consume_scheduled_restart
+        calls = [0]
+
+        def consume_on_exc(exc=None):
+            calls[0] += 1
+            if exc is None and calls[0] == 1:
+                return None
+            return orig_consume(exc)
+
+        script._consume_scheduled_restart = consume_on_exc
+        script.get_next_task = Mock(side_effect=['Commission', 'Restart'])
+        script.stop_event = threading.Event()
+        script.restart.side_effect = script.stop_event.set
+        script.loop()
+
+        script.save_error_log.assert_not_called()
+        self.logger.exception_context.assert_not_called()
+        self.sleep.assert_not_called()
+        script._start_emulator_after_long_wait.assert_called_once()
+        script._try_restart_emulator.assert_not_called()
+        script.config.task_call.assert_called_once_with('Restart')
+
+    def test_force_scheduled_restart_busy_cancels_pending_marker(self):
+        """监护停止模拟器因启停互斥被跳过时，撤销计划中断标记，不影响后续真实报错。"""
+        script = self.make_script()
+        script._emulator_op_with_timeout = Mock(side_effect=EmulatorOpBusy('busy'))
+        with patch('module.device.platform.Platform'):
+            script._watchdog_recover(
+                14400, reason='force_scheduled_restart', task_name='Commission',
+            )
+        script.commission.side_effect = EmulatorNotRunningError('后续真实掉线')
+
+        self.assertEqual(script.run('Commission'), 'recoverable')
+        script.save_error_log.assert_called_once_with()
+
+    def test_planned_restart_emulator_does_not_increment_offline_counter_or_warn(self):
+        """计划重启模拟器不累计离线次数、不触发深度重启，也不输出 EmulatorNotRunningError 告警。"""
+        script = self.make_script()
+        del script.__dict__['_try_restart_emulator']
+        script.config.Error_AdbOfflineThreshold = 1
+        script.config.EmulatorManagement_DeepRestartAfterFailures = 1
+        script.consecutive_adb_offline = 0
+        script._emulator_op_with_timeout = Mock(return_value=True)
+
+        self.assertTrue(script._try_restart_emulator(planned=True))
+        self.assertEqual(script.consecutive_adb_offline, 0)
+        self.logger.warning.assert_not_called()
+        self.sleep.assert_called_once_with(5)
+        start_partial = script._emulator_op_with_timeout.call_args_list[1].args[0]
+        self.assertEqual(start_partial.keywords, {'deep': False, 'failures': 0})
 
 
 if __name__ == '__main__':

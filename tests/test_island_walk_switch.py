@@ -10,12 +10,13 @@ import numpy as np
 import module.base.timer as timer_module
 from module.exception import GameStuckError
 from module.base.utils import load_image
-from module.island.island import ISLAND_CHECK, ISLAND_JUU_CAFE_ENTER, Island
+from module.island.island import ISLAND_CHECK, ISLAND_JUU_CAFE_ENTER, ISLAND_JUU_COFFEE_GOTO_PORT, Island
 from module.island_daily_interact.assets import ROUTE_TWO_OPTION_COMPLETE
 from tests.test_island_goto_management import FakeClock, FakeDevice, build_frame
 
 
 ISLAND_PAGE = build_frame(ISLAND_CHECK)
+CAFE_PAGE = build_frame(ISLAND_CHECK, ISLAND_JUU_COFFEE_GOTO_PORT)
 OPTION_PAGE = build_frame(ISLAND_CHECK, ISLAND_JUU_CAFE_ENTER)
 LOADING_PAGE = np.zeros((720, 1280, 3), dtype=np.uint8)
 
@@ -54,7 +55,7 @@ class IslandWalkSwitchTests(unittest.TestCase):
                 return OPTION_PAGE
             if seconds < 1.6:
                 return LOADING_PAGE
-            return ISLAND_PAGE
+            return CAFE_PAGE
 
         island, device = self.make_island(timeline)
         island.island_walk_switch_restaurant()
@@ -72,7 +73,7 @@ class IslandWalkSwitchTests(unittest.TestCase):
                 return OPTION_PAGE
             if seconds < 4:
                 return LOADING_PAGE
-            return ISLAND_PAGE
+            return CAFE_PAGE
 
         island, device = self.make_island(timeline)
         island.island_walk_switch_restaurant()
@@ -109,10 +110,10 @@ class IslandWalkSwitchTests(unittest.TestCase):
             if seconds < .8:
                 return OPTION_PAGE
             if seconds < 1.5:
-                return ISLAND_PAGE
+                return CAFE_PAGE
             if seconds < 3:
                 return LOADING_PAGE
-            return ISLAND_PAGE
+            return CAFE_PAGE
 
         island, device = self.make_island(timeline)
         island.island_walk_switch_restaurant()
@@ -122,7 +123,7 @@ class IslandWalkSwitchTests(unittest.TestCase):
 
     def test_slow_screenshots_still_require_multiple_ready_frames(self):
         island, device = self.make_island(
-            lambda seconds: OPTION_PAGE if seconds < 2 else ISLAND_PAGE,
+            lambda seconds: OPTION_PAGE if seconds < 2 else CAFE_PAGE,
             screenshot_cost=1.5,
         )
         island.island_walk_switch_restaurant()
@@ -166,7 +167,7 @@ class IslandWalkSwitchTests(unittest.TestCase):
         frame = np.maximum(
             load_image(str(self.FIXTURES / 'enter_and_base_05.png')), ISLAND_PAGE)
         island, device = self.make_island(
-            lambda seconds: frame if seconds < 1.2 else ISLAND_PAGE)
+            lambda seconds: frame if seconds < 1.2 else CAFE_PAGE)
         island.island_walk_switch_restaurant()
         self.assertEqual(device.clicks, [(.5, 'ISLAND_JUU_CAFE_ENTER')])
         self.assertGreaterEqual(device.screenshot_count, 5)

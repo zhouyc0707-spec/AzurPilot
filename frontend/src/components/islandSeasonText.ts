@@ -25,4 +25,4 @@ const jaJP: typeof zhCN = {
   invalid: '各数量は0以上の整数にしてください。', malformed: '読み込んだ目標の形式が不正です。下の内容を修正してください。', empty: '通常アイテムの目標はまだ取り込まれていません。',
 }
 
-export const islandSeasonText = (language: Language) => ({'zh-CN': zhCN, 'zh-MIAO': zhCN, 'zh-TW': zhTW, 'en-US': enUS, 'ja-JP': jaJP})[language]
+export const islandSeasonText = (language: Language) => ({'zh-CN': zhCN, 'zh-MIAO': zhCN, 'zh-CN-neko': zhCN, 'zh-TW': zhTW, 'en-US': enUS, 'ja-JP': jaJP})[language]

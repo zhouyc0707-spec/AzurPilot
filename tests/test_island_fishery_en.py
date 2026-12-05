@@ -15,8 +15,6 @@ import numpy as np
 
 import module.config.server as server
 
-server.server = 'en'
-
 from module.base.button import Button
 from module.base.template import Template
 from module.base.utils import crop, load_image

@@ -1,4 +1,4 @@
-"""困难图按真实维护日期运行的时间边界与配置兼容性。"""
+"""困难图每日调度的时间边界、旧配置兼容性与任务奖励补领。"""
 
 import copy
 import tempfile
@@ -61,8 +61,13 @@ class HardScheduleTests(unittest.TestCase):
         self.plan = self.enterContext(patch('module.hard.hard.get_maintenance_start'))
         self.plan.return_value = datetime(2026, 10, 22, 10, tzinfo=timezone(timedelta(hours=8)))
 
+        self.reward = self.enterContext(patch('module.hard.hard.Reward'))
+
     def runner(self, *, maintenance_day=date(2026, 10, 22), maintenance_advance=True,
                exercise_enabled=True, **hard):
+        # 每次 runner() 都换一份 Reward 实例记录，避免同一个 Mock 跨多次调用累积。
+        self.reward.reset_mock()
+        self.reward.return_value = Mock()
         config = AzurLaneConfig('template')
         config.data = config.config_update({
             'Hard': {'Hard': hard},
@@ -82,7 +87,9 @@ class HardScheduleTests(unittest.TestCase):
         runner.device = Mock()
         runner.campaign = Mock()
         runner.load_campaign = Mock()
-        # 模拟出击经过的时间，仍走真实 task_delay 的时区换算与配置修改。
+        runner.ui_goto_main = Mock()
+        runner.reward_mock = self.reward.return_value
+        # 模拟每次出击用时，仍走真实 task_delay 的时区计算与配置写入。
         runner.campaign.run.side_effect = lambda: setattr(self, 'now', self.now + timedelta(seconds=1))
         return runner
 
@@ -138,6 +145,9 @@ class HardScheduleTests(unittest.TestCase):
                     self.now = server_now + self.offset
                     runner = self.runner(RunAt18=True)
                     self.assert_skipped_until(runner, datetime(2026, 10, 22, 18) + self.offset)
+                    runner.config.task_call.assert_not_called()
+                    runner.ui_goto_main.assert_not_called()
+                    self.reward.assert_not_called()
 
     def test_each_announced_maintenance_date_blocks_its_morning(self):
         for selected, weekday in enumerate(WEEKDAYS):
@@ -262,6 +272,49 @@ class HardScheduleTests(unittest.TestCase):
     def test_no_remaining_attempts_still_schedules_next_midnight(self):
         self.now = datetime(2026, 10, 22, 18, 1)
         self.assert_runs_until(self.runner(RunAt18=True), datetime(2026, 10, 23), attempts=0)
+
+    def test_claim_mission_reward_happens_after_battles(self):
+        self.now = datetime(2026, 10, 22, 18, 30)
+        self.ocr.ocr.return_value = 1
+        runner = self.runner(RunAt18=True)
+        order = []
+        runner.campaign.ensure_auto_search_exit.side_effect = lambda: order.append('exit_auto_search')
+        runner.ui_goto_main.side_effect = lambda: order.append('claim_mission')
+        runner.run()
+        self.assertEqual(order, ['exit_auto_search', 'claim_mission'])
+        runner.reward_mock.reward_mission.assert_called_once_with(daily=True, weekly=False)
+
+    def test_claim_mission_reward_follows_reward_options(self):
+        self.now = datetime(2026, 10, 22, 18, 30)
+        self.ocr.ocr.return_value = 1
+        runner = self.runner(RunAt18=True)
+        # 任务 Reward 的 Reward 组：data[<Task>][<Group>][<Argument>]
+        runner.config.data['Reward']['Reward']['CollectMission'] = False
+        runner.config.data['Reward']['Reward']['CollectWeeklyMission'] = True
+        runner.run()
+        runner.reward_mock.reward_mission.assert_called_once_with(daily=False, weekly=True)
+
+    def test_claim_mission_reward_skipped_when_reward_options_disabled(self):
+        self.now = datetime(2026, 10, 22, 18, 30)
+        self.ocr.ocr.return_value = 1
+        runner = self.runner(RunAt18=True)
+        runner.config.data['Reward']['Reward']['CollectMission'] = False
+        runner.config.data['Reward']['Reward']['CollectWeeklyMission'] = False
+        runner.run()
+        runner.ui_goto_main.assert_not_called()
+        self.reward.assert_not_called()
+
+    def test_default_still_runs_before_18_and_schedules_midnight(self):
+        self.ocr.ocr.return_value = 3
+        runner = self.runner()
+        runner.run()
+        self.assertEqual(runner.campaign.run.call_count, 3)
+        self.assertEqual(runner.config.modified['Hard.Scheduler.NextRun'], datetime(2026, 10, 23))
+        runner.config.task_call.assert_called_once_with('Reward', force_call=False)
+        # 零点调度沿用原有行为：由 Reward 任务领取，困难图自己不再额外领取
+        runner.ui_goto_main.assert_not_called()
+        self.reward.assert_not_called()
+
 
 
 if __name__ == '__main__':

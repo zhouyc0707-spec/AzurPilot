@@ -1,3 +1,4 @@
+import { Panel } from '../../components/ui/page'
 /**
  * @fileoverview 单张统计卡片的渲染：收获指标、图表、原始记录表与明细表卡。
  *
@@ -7,6 +8,7 @@ import {Fragment, Suspense, type Dispatch, type LazyExoticComponent, type ReactN
 import {ArrowDown, ArrowUp, Eye, EyeOff, GripVertical} from 'lucide-react'
 import {Button} from '../../components/ui/button'
 import {Loading} from '../../components/ui'
+import {StorageInventory} from '../../components/StorageInventory'
 import { StatisticsTable } from '../../components/StatisticsTable'
 import {cardKey, isCardFolded, isCardHidden, isChartCompact, isLinked, isMetricsTable, isPickerHidden, isStackedRise, setChartCompact, setMetricsTable, setPickerHidden, setStackedRise, tableDisplay, toggleSeriesFilter} from '../../app/statisticsLayout'
 import type {StatisticsLayout} from '../../app/statisticsLayout'
@@ -17,12 +19,15 @@ import type {Category} from './shared'
 import {metricsTableData} from './table-utils'
 import {metricIcon} from './metric-icon'
 import type {PageView} from './card-model'
+import type {StorageHistoryRange} from '../../components/StorageItemHistory'
 import type {useStatisticsData} from './use-statistics-data'
 
 type StatisticsData = ReturnType<typeof useStatisticsData>
 
 /** 渲染单张卡片所需的页面级上下文；字段语义与 createCardModel 返回值对应。 */
 interface CardRenderContext {
+  historyControls?: ReactNode
+  historyRange: StorageHistoryRange
   /** 文案函数。 */
   ui: UiTranslator
   /** 当前统计布局。 */
@@ -74,7 +79,7 @@ interface CardRenderContext {
  * @param index 卡片在空间中的序号，用于排序按钮。
  * @param boundary 编辑模式外层传入的下一可见卡键。
  */
-export function renderCard({ui, layout, editMode, dropTarget, draggingKey, setDraggingKey, applyLayout, spaceKeysOf, showKey, moveCard, hideKey, junctionButton, expandedChart, toggleExpanded, zeroBase, setZeroBase, rawTableOf, tableSettings, StatisticsChart}: CardRenderContext, page: Category, view: PageView, report: StatisticsReport | undefined, key: string, index: number, boundary?: string) {
+export function renderCard({ui, layout, editMode, dropTarget, draggingKey, setDraggingKey, applyLayout, spaceKeysOf, showKey, moveCard, hideKey, junctionButton, expandedChart, toggleExpanded, zeroBase, setZeroBase, rawTableOf, tableSettings, StatisticsChart, historyRange, historyControls}: CardRenderContext, page: Category, view: PageView, report: StatisticsReport | undefined, key: string, index: number, boundary?: string) {
   const metricsTitle = `${ui(categories[page])}·${ui('stats.metricsTitle')}`
   const metricsTable = report ? metricsTableData(metricsTitle, report.metrics) : undefined
   /* 可渲染卡由卡片模型按数据完整后才进入渲染序列；report 缺失说明调用方破坏了该约定。 */
@@ -109,7 +114,7 @@ export function renderCard({ui, layout, editMode, dropTarget, draggingKey, setDr
   const hide = editMode ? <Button type="button" variant="ghost" size="icon-xs" className="stat-card-hide" aria-label={ui('stats.hideCard')} title={ui('stats.hideCard')} onClick={() => hideKey(page, view, key)}><EyeOff/></Button> : null
   const className = `${view.cardClass(key)}${key === view.chartKey && isCardFolded(layout, view.plotKey) ? ' is-plot-folded' : ''}${draggingKey === key ? ' is-dragging' : ''}${drop}`
   return <Fragment key={key}><div data-card-key={key} className={className}>{bar}{key === view.metricsKey
-    ? <><section className="panel summary-metrics-panel">{isMetricsTable(layout, page) ? (metricsTable ? <StatisticsTable data={metricsTable} foldControl={view.foldControl(view.metricsKey)} editControls={editMode ? <><Button type="button" variant="ghost" size="sm" aria-pressed={isMetricsTable(layout, page)} aria-label={ui('stats.cardMode')} title={ui('stats.cardMode')} onClick={() => applyLayout(setMetricsTable(layout, page, false))}>{ui('stats.cardMode')}</Button>{tableSettings(view.metricsKey, metricsTable)}</> : undefined}/> : null) : <><div className="panel-heading"><div><h3>{metricsTitle}</h3>{editMode ? <Button type="button" variant="ghost" size="sm" aria-pressed={isMetricsTable(layout, page)} aria-label={isMetricsTable(layout, page) ? ui('stats.cardMode') : ui('stats.metricsTable')} title={isMetricsTable(layout, page) ? ui('stats.cardMode') : ui('stats.metricsTable')} onClick={() => applyLayout(setMetricsTable(layout, page, !isMetricsTable(layout, page)))}>{isMetricsTable(layout, page) ? ui('stats.cardMode') : ui('stats.metricsTable')}</Button> : undefined}</div><div className="stat-card-actions">{view.foldControl(view.metricsKey)}</div></div><div className="stat-metrics summary-metrics">{report.metrics.map(item => {
+    ? <><Panel className="summary-metrics-panel">{isMetricsTable(layout, page) ? (metricsTable ? <StatisticsTable data={metricsTable} foldControl={view.foldControl(view.metricsKey)} editControls={editMode ? <><Button type="button" variant="ghost" size="sm" aria-pressed={isMetricsTable(layout, page)} aria-label={ui('stats.cardMode')} title={ui('stats.cardMode')} onClick={() => applyLayout(setMetricsTable(layout, page, false))}>{ui('stats.cardMode')}</Button>{tableSettings(view.metricsKey, metricsTable)}</> : undefined}/> : null) : <><div className="panel-heading"><div><h3>{metricsTitle}</h3>{editMode ? <Button type="button" variant="ghost" size="sm" aria-pressed={isMetricsTable(layout, page)} aria-label={isMetricsTable(layout, page) ? ui('stats.cardMode') : ui('stats.metricsTable')} title={isMetricsTable(layout, page) ? ui('stats.cardMode') : ui('stats.metricsTable')} onClick={() => applyLayout(setMetricsTable(layout, page, !isMetricsTable(layout, page)))}>{isMetricsTable(layout, page) ? ui('stats.cardMode') : ui('stats.metricsTable')}</Button> : undefined}</div><div className="stat-card-actions">{view.foldControl(view.metricsKey)}</div></div><div className="stat-metrics summary-metrics">{report.metrics.map(item => {
     return <div key={item.label} className="summary-metric-card">
       <div className="summary-metric-head">
         <span className="summary-metric-label">{item.label}</span>
@@ -117,10 +122,10 @@ export function renderCard({ui, layout, editMode, dropTarget, draggingKey, setDr
       </div>
       <strong>{item.value == null ? '—' : item.value.toLocaleString(undefined, {maximumFractionDigits: 2})}<small>{item.unit}</small></strong>
     </div>
-  })}</div></>}</section></>
+  })}</div></>}</Panel></>
     : key === view.chartKey
       ? <Suspense fallback={<Loading/>}><StatisticsChart key={page} category={page} compact={isChartCompact(layout, page)} compactControl={editMode ? <Button type="button" variant="ghost" size="sm" aria-pressed={isChartCompact(layout, page)} aria-label={isChartCompact(layout, page) ? ui('stats.cardMode') : ui('stats.compactHeader')} title={isChartCompact(layout, page) ? ui('stats.cardMode') : ui('stats.compactHeader')} onClick={() => applyLayout(setChartCompact(layout, page, !isChartCompact(layout, page)))}>{isChartCompact(layout, page) ? ui('stats.cardMode') : ui('stats.compactHeader')}</Button> : undefined} showPicker={Boolean(editMode) || !isPickerHidden(layout, page)} pickerMuted={isPickerHidden(layout, page)} stackedRise={isStackedRise(layout, page)} stackedControl={editMode ? <Button type="button" variant="ghost" size="sm" aria-pressed={isStackedRise(layout, page)} aria-label={isStackedRise(layout, page) ? ui('stats.plainColor') : ui('stats.stackedRise')} title={isStackedRise(layout, page) ? ui('stats.plainColor') : ui('stats.stackedRise')} onClick={() => applyLayout(setStackedRise(layout, page, !isStackedRise(layout, page)))}>{isStackedRise(layout, page) ? ui('stats.plainColor') : ui('stats.stackedRise')}</Button> : undefined} pickerControl={editMode ? <Button type="button" variant="ghost" size="sm" aria-pressed={isPickerHidden(layout, page)} aria-label={isPickerHidden(layout, page) ? ui('stats.showPicker') : ui('stats.hidePicker')} title={isPickerHidden(layout, page) ? ui('stats.showPicker') : ui('stats.hidePicker')} onClick={() => applyLayout(setPickerHidden(layout, page, !isPickerHidden(layout, page)))}>{isPickerHidden(layout, page) ? ui('stats.showPicker') : ui('stats.hidePicker')}</Button> : undefined} zeroBase={zeroBase} zeroBaseControl={editMode ? <Button type="button" variant="ghost" size="sm" aria-pressed={zeroBase} aria-label={zeroBase ? ui('stats.axisAuto') : ui('stats.zeroBase')} title={zeroBase ? ui('stats.axisAuto') : ui('stats.zeroBase')} onClick={() => setZeroBase(!zeroBase)}>{zeroBase ? ui('stats.axisAuto') : ui('stats.zeroBase')}</Button> : undefined} filtered={layout.filteredSeries[page] ?? []} onToggleFilter={key => applyLayout(toggleSeriesFilter(layout, page, key))} series={report.series} expanded={expandedChart === page} onToggleExpanded={() => toggleExpanded(page)} title={ui(categories[page])} foldControl={view.foldControl(view.chartKey)} plotFoldControl={view.foldControl(view.plotKey, 'corner', 'stats.foldChart', 'stats.unfoldChart')}/></Suspense>
       : key === view.rawKey
-        ? <section className="panel">{(() => {const rawTable = rawTableOf(page, report); return rawTable ? <StatisticsTable data={rawTable} foldControl={view.foldControl(view.rawKey)} {...tableDisplay(layout, view.rawKey)} editControls={editMode ? tableSettings(view.rawKey, rawTable) : undefined}/> : null})()}</section>
-        : <section className="panel">{table ? <StatisticsTable data={table} foldControl={view.foldControl(key)} {...tableDisplay(layout, key)} editControls={editMode ? tableSettings(key, table) : undefined}/> : null}</section>}{hide}</div>{seam}</Fragment>
+        ? <Panel>{(() => {const rawTable = rawTableOf(page, report); return rawTable ? <StatisticsTable data={rawTable} foldControl={view.foldControl(view.rawKey)} {...tableDisplay(layout, view.rawKey)} editControls={editMode ? tableSettings(view.rawKey, rawTable) : undefined}/> : null})()}</Panel>
+        : <Panel>{table && page === 'storage' ? <StorageInventory data={table} historyRange={historyRange} historyControls={historyControls} foldControl={view.foldControl(key)} editControls={editMode ? tableSettings(key, table) : undefined}/> : table ? <StatisticsTable data={table} foldControl={view.foldControl(key)} {...tableDisplay(layout, key)} editControls={editMode ? tableSettings(key, table) : undefined}/> : null}</Panel>}{hide}</div>{seam}</Fragment>
 }

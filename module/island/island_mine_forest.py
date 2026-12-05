@@ -37,6 +37,8 @@ class IslandMineForest(Island,LoginHandler):
                     {'name': 'Iron', 'template': TEMPLATE_IRON, 'selection': SELECT_IRON, 'selection_check': SELECT_IRON_CHECK},
                     {'name': 'Sulphur', 'template': TEMPLATE_SULPHUR, 'selection': SELECT_SULPHUR, 'selection_check': SELECT_SULPHUR_CHECK},
                     {'name': 'Silver', 'template': TEMPLATE_SILVER, 'selection': SELECT_SILVER, 'selection_check': SELECT_SILVER_CHECK},
+                    # 煤炭仓库按文字识别，不需要仓库模板
+                    {'name': 'Coal', 'template': None, 'selection': SELECT_COAL, 'selection_check': SELECT_COAL_CHECK},
                 ]
             },
             'forest': {
@@ -45,6 +47,8 @@ class IslandMineForest(Island,LoginHandler):
                     {'name': 'Elegant', 'template': TEMPLATE_ELEGANT, 'selection': SELECT_ELEGANT, 'selection_check': SELECT_ELEGANT_CHECK},
                     {'name': 'Practical', 'template': TEMPLATE_PRACTICAL, 'selection': SELECT_PRACTICAL, 'selection_check': SELECT_PRACTICAL_CHECK},
                     {'name': 'Selected', 'template': TEMPLATE_SELECTED, 'selection': SELECT_SELECTED, 'selection_check': SELECT_SELECTED_CHECK},
+                    # 自然之木仓库按文字识别，不需要仓库模板
+                    {'name': 'Raw', 'template': None, 'selection': SELECT_RAW_TIMBER, 'selection_check': SELECT_RAW_TIMBER_CHECK},
                 ]
             }
         }
@@ -56,20 +60,24 @@ class IslandMineForest(Island,LoginHandler):
         "Iron": (SELECT_IRON, SELECT_IRON_CHECK, POST_IRON),
         "Sulphur": (SELECT_SULPHUR, SELECT_SULPHUR_CHECK, POST_SULPHUR),
         "Silver": (SELECT_SILVER, SELECT_SILVER_CHECK, POST_SILVER),
+        "Coal": (SELECT_COAL, SELECT_COAL_CHECK, POST_COAL),
         "Elegant": (SELECT_ELEGANT, SELECT_ELEGANT_CHECK, POST_ELEGANT),
         "Practical": (SELECT_PRACTICAL, SELECT_PRACTICAL_CHECK, POST_PRACTICAL),
         "Selected": (SELECT_SELECTED, SELECT_SELECTED_CHECK, POST_SELECTED),
+        "Raw": (SELECT_RAW_TIMBER, SELECT_RAW_TIMBER_CHECK, POST_RAW_TIMBER),
     }
 
     # 每岗产 4 个
     UNITS_PER_RUN = 4
+    # 每次产量不是 4 个的产物（煤炭每次 8 个，见游戏数据 401001）
+    PRODUCT_UNITS = {'Coal': 8, 'Raw': 8}
     # 各产物的最大生产次数（实用之木9次，铜矿12次，铁矿8次，其他5次）
     PRODUCT_MAX_RUNS = {
         # 矿山
         'Copper': 12, 'Aluminium': 5, 'Iron': 8,
-        'Sulphur': 5, 'Silver': 5,
+        'Sulphur': 5, 'Silver': 5, 'Coal': 12,
         # 林场
-        'Elegant': 5, 'Practical': 9, 'Selected': 5,
+        'Elegant': 5, 'Practical': 9, 'Selected': 5, 'Raw': 12,
     }
 
 
@@ -85,8 +93,8 @@ class IslandMineForest(Island,LoginHandler):
 
     def _get_threshold(self, product_name):
         """获取指定产品的最低库存阈值"""
-        mine_products = ['Copper', 'Aluminium', 'Iron', 'Sulphur', 'Silver']
-        forest_products = ['Elegant', 'Practical', 'Selected']
+        mine_products = ['Copper', 'Aluminium', 'Iron', 'Sulphur', 'Silver', 'Coal']
+        forest_products = ['Elegant', 'Practical', 'Selected', 'Raw']
         if product_name in mine_products:
             manual = getattr(self.config, f'IslandMine_Min{product_name}', 0)
         elif product_name in forest_products:
@@ -94,6 +102,10 @@ class IslandMineForest(Island,LoginHandler):
         else:
             manual = 0
         return manual
+
+    def _units_per_run(self, product_name):
+        """产物每次生产的数量。"""
+        return self.PRODUCT_UNITS.get(product_name, self.UNITS_PER_RUN)
 
     @staticmethod
     def _post_available_for_dispatch(post_info):
@@ -110,9 +122,11 @@ class IslandMineForest(Island,LoginHandler):
         'Iron': ['铁矿', 'Iron'],
         'Sulphur': ['硫磺', '硫矿', 'Sulfur'],
         'Silver': ['银矿', 'Silver'],
+        'Coal': ['煤炭', 'Coal'],
         'Practical': ['实用之木', '实用之本', 'Workable'],
         'Selected': ['精选之木', '精选之本', 'Premium'],
         'Elegant': ['典雅之木', '典雅之本', 'Elegant'],
+        'Raw': ['自然之木', 'Raw', 'Timber'],
     }
 
     def warehouse_inventory(self, category):
@@ -230,7 +244,7 @@ class IslandMineForest(Island,LoginHandler):
                 for pid in post_ids:
                     if self.posts.get(pid, {}).get('crop') == name:
                         runs = self.posts.get(pid, {}).get('runs', 0)
-                        in_production += runs * self.UNITS_PER_RUN
+                        in_production += runs * self._units_per_run(name)
 
                 effective_count = warehouse_count + in_production
                 if name in inventory and not unknown_working:
@@ -283,6 +297,28 @@ class IslandMineForest(Island,LoginHandler):
         finish_time = current_time() + time_value if time_value is not None else None
         setattr(self, time_var_name, finish_time)
 
+    # 收取后岗位详情可能在「获得物品」弹窗关闭后才重新出现；
+    # 等待它显示空闲或工作中，避免下一个岗位误读到这个仍在屏幕上的旧弹窗
+    POST_STATE_SETTLE_SECONDS = 3
+
+    def _settle_post_state_after_collect(self):
+        """收取产物后等待岗位详情稳定显示空闲或工作中。
+
+        实机 EN（30/11、01/12）：收取后状态短暂无法识别，随后的 post_close 在弹窗重现前返回，
+        下一个岗位的 post_open 直接认领了这个旧弹窗（未点击目标岗位），把有完成产物的岗位记为空闲，
+        之后派遣时一直等待选角色界面直到卡死重启。
+
+        Returns:
+            bool: 是否识别到空闲或工作中状态。
+        """
+        for _ in self.loop(timeout=self.POST_STATE_SETTLE_SECONDS, skip_first=False):
+            if self.appear(ISLAND_POST_SELECT, offset=1) or self.appear(ISLAND_WORKING):
+                return True
+            if self.appear(ISLAND_GET, offset=30):
+                self.device.click(ISLAND_POST_SAFE_AREA)
+                continue
+        return False
+
     def collect_and_detect_post(self, post_button, post_id, category, time_var_name):
         """
         打开岗位，收获已完成产物，并检测当前状态。
@@ -306,9 +342,13 @@ class IslandMineForest(Island,LoginHandler):
             confirmed = self.post_get_stay()
             if not confirmed and getattr(self, '_round_collect_all', False):
                 raise GameStuckError(f'{post_id} 收获结果未确认，未建立共享库存')
+            if not confirmed and self.direct_production:
+                self.recover_production_dispatch(post_id)
+                return False
             collected = True
-            self.device.screenshot()
-            if self.appear(ISLAND_POST_SELECT, offset=1):
+            self._settle_post_state_after_collect()
+            idle = self.appear(ISLAND_POST_SELECT, offset=1)
+            if idle and (not self.direct_production or self.direct_post_is_idle()):
                 self.posts[post_id]['crop'] = None
                 self.posts[post_id]['runs'] = 0
                 self.posts[post_id]['state'] = 'idle'
@@ -319,7 +359,7 @@ class IslandMineForest(Island,LoginHandler):
             else:
                 if getattr(self, '_round_collect_all', False):
                     raise GameStuckError(f'{post_id} 收获后岗位状态未确认')
-                if was_complete:
+                if was_complete and not self.direct_production:
                     self.posts[post_id]['crop'] = None
                     self.posts[post_id]['runs'] = 0
                     self.posts[post_id]['state'] = 'idle'
@@ -392,8 +432,12 @@ class IslandMineForest(Island,LoginHandler):
             logger.warning(f'[岛屿-统一生产] {self._item_cn(product)} 库存未确认，暂不采集')
             return False
         self.post_close()
-        self.post_open(post_button)
+        if not self.post_open(post_button):
+            return False
         self.device.screenshot()
+        if self.direct_production and not self.direct_post_is_idle():
+            self.post_close()
+            return False
 
         # 获取该产物的选择按钮和确认检测按钮
         selection = None
@@ -406,20 +450,41 @@ class IslandMineForest(Island,LoginHandler):
 
         # 计算需要生产多少单位
         max_runs = self.PRODUCT_MAX_RUNS.get(product, 5)
-        max_units = max_runs * self.UNITS_PER_RUN
+        units_per_run = self._units_per_run(product)
+        max_units = max_runs * units_per_run
         if need_count and need_count > 0:
-            # 每岗最少 1 次（4 单位），不超过该产物最大次数
-            runs = max(1, min(max_runs, -(-need_count // self.UNITS_PER_RUN)))  # ceil 除法
-            target_units = runs * self.UNITS_PER_RUN
+            # 每岗最少 1 次，不超过该产物最大次数
+            runs = max(1, min(max_runs, -(-need_count // units_per_run)))  # ceil 除法
+            target_units = runs * units_per_run
         else:
             runs = max_runs
             target_units = max_units  # 默认满产
         logger.info(f"[岛屿-矿山林场]   {self._item_cn(product)}: 缺 {need_count or '满产'} 单位，安排 {runs}/{max_runs} 次生产 ({target_units} 单位)")
 
         # 状态循环统一交给 self.loop 管理超时，避免识别失败时无限重试卡死
+        collect_attempts = 0
         for _ in self.loop(timeout=120, skip_first=False):
             if self.appear_then_click(ISLAND_POST_SELECT, offset=1):
                 continue
+
+            # 记为空闲的岗位实际有完成产物或仍在生产时，不能等待选角色界面直到卡死：
+            # 完成产物先收取（最多两次）再按收取后的状态继续，生产中则跳过该岗位。
+            # 只在岗位详情弹窗上判断，选角色/选产物界面不参与
+            detail = self.appear(ISLAND_POST_CHECK, offset=1) or self.appear(ISLAND_POST_VACANT_CHECK, offset=1)
+            if detail and (self.appear(ISLAND_WORK_COMPLETE, offset=1) or self.appear(POST_GET, offset=(50, 0))):
+                if collect_attempts >= 2:
+                    logger.warning(f"[岛屿-矿山林场] {self._item_cn(product)} 岗位产物收取未完成，跳过该岗位")
+                    self.post_close()
+                    return False
+                collect_attempts += 1
+                logger.warning("[岛屿-矿山林场] 派遣岗位实际有完成产物，先收取")
+                self.post_get_stay()
+                self._settle_post_state_after_collect()
+                continue
+            if detail and self.appear(ISLAND_WORKING):
+                logger.warning("[岛屿-矿山林场] 派遣岗位实际正在生产，跳过该岗位")
+                self.post_close()
+                return False
 
             if self.appear(ISLAND_SELECT_CHARACTER_CHECK, offset=1):
                 character_filter = self.worker_filters.get(category, "WorkerJuu")
@@ -466,13 +531,19 @@ class IslandMineForest(Island,LoginHandler):
                 # 设置生产数量
                 if runs == max_runs:
                     # 满产直接用 POST_MAX
-                    self.device.click(POST_MAX)
-                    self.device.sleep(0.3)
+                    if self.direct_production:
+                        self.appear_then_click(POST_MAX)
+                    else:
+                        self.device.click(POST_MAX)
+                        self.device.sleep(0.3)
                 elif runs > 1:
                     # 默认1次，用 POST_ADD_ONE_A/B/C 轮转增加次数
                     self.post_add_one(runs - 1, interval=0.1)
                 # runs == 1 时默认就是1次，不用操作
-                if ledger is not None:
+                if self.direct_production:
+                    if not self.confirm_production_dispatch(product):
+                        return False
+                elif ledger is not None:
                     self._round_material_receipt = None
                     if not self.confirm_post_add_order(
                             f'{product}矿林派遣', preserve_quantity=True, max_batches=runs):
@@ -487,9 +558,12 @@ class IslandMineForest(Island,LoginHandler):
             return False
 
         # 重新打开 → 记录时间
-        self.post_open(post_button)
-        self.device.sleep(0.3)
-        self.device.screenshot()
+        if self.direct_production:
+            self.open_confirmed_working_post(post_button, product)
+        else:
+            self.post_open(post_button)
+            self.device.sleep(0.3)
+            self.device.screenshot()
         time_work = Duration(ISLAND_WORKING_TIME)
         time_value = time_work.ocr(self.device.image)
         finish_time = current_time() + time_value
@@ -499,7 +573,7 @@ class IslandMineForest(Island,LoginHandler):
             actual = getattr(self, '_round_dispatch_batches', None)
             if not isinstance(actual, int) or actual <= 0:
                 raise GameStuckError('矿林派遣已确认，但实际次数未确认，结束本轮')
-            ledger.production_started(product, actual * self.UNITS_PER_RUN)
+            ledger.production_started(product, actual * self._units_per_run(product))
 
         # 更新岗位记录
         for pid, pinfo in self.posts.items():
@@ -583,14 +657,17 @@ class IslandMineForest(Island,LoginHandler):
             self.prepare_round(collect_all=False)
 
         # ===== 步骤2：退出管理 → 去仓库检查库存 =====
-        if getattr(self, 'island_round', None) is None:
-            logger.info("[岛屿-矿山林场] 退出管理，检查仓库库存")
-            self.ui_goto(page_island_management)
-        needs = self.check_inventory_and_prepare_lists()
-        # 检查库存后回到管理页面
-        self.goto_postmanage()
-        self.post_manage_mode(POST_MANAGE_PRODUCTION)
-        self.post_close()
+        if self.direct_production:
+            logger.info("[岛屿-矿山林场] 直产模式：按配置轮采，跳过仓库扫描")
+        else:
+            if getattr(self, 'island_round', None) is None:
+                logger.info("[岛屿-矿山林场] 退出管理，检查仓库库存")
+                self.ui_goto(page_island_management)
+            needs = self.check_inventory_and_prepare_lists()
+            # 检查库存后回到管理页面
+            self.goto_postmanage()
+            self.post_manage_mode(POST_MANAGE_PRODUCTION)
+            self.post_close()
 
         # ===== 步骤3：分配空闲岗位 =====
         # 找出空闲岗位（crop == None）
@@ -606,18 +683,31 @@ class IslandMineForest(Island,LoginHandler):
         # 产物有缺口的先分配（库存最少优先轮转），剩下的默认
         all_to_plant = {'mine': [], 'forest': []}
         for category in ['mine', 'forest']:
+            idle_count = len(idle_posts[category])
+            default_product, default_count = self._default_collection(category)
+            if self.direct_production:
+                products = [item['name'] for item in self.inventory_config[category]['items']]
+                thresholds = {product: self._get_threshold(product) for product in products}
+                enabled = [product for product in products if thresholds[product] > 0]
+                working = sum(
+                    self.posts[pid]['crop'] == default_product and self.posts[pid]['state'] == 'working'
+                    for pid in (self.mine_post_ids if category == 'mine' else self.forest_post_ids)
+                )
+                queue = self.direct_slot_plan(category, enabled, idle_count, default_product, default_count - working)
+                all_to_plant[category] = [(product, thresholds[product] or None) for product in queue]
+                continue
+
             # needs 中属于该分类的产物（已按库存升序）
             cat_needs = needs.get(category, [])
-            idle_count = len(idle_posts[category])
 
-            # 计算每个缺口产物需要的岗位数（每岗最多 max_runs * UNITS_PER_RUN 单位）
+            # 计算每个缺口产物需要的岗位数（每岗最多 max_runs * 每次产量 单位）
             remaining_need = {
                 name: self.needs_count.get((category, name), 0)
                 for name in cat_needs
             }
             posts_needed = {}
             for name in cat_needs:
-                max_units_per_post = self.PRODUCT_MAX_RUNS.get(name, 5) * self.UNITS_PER_RUN
+                max_units_per_post = self.PRODUCT_MAX_RUNS.get(name, 5) * self._units_per_run(name)
                 posts_needed[name] = max(1, -(-remaining_need[name] // max_units_per_post))
             assigned = {name: 0 for name in cat_needs}
 
@@ -628,7 +718,7 @@ class IslandMineForest(Island,LoginHandler):
                     any(assigned[n] < posts_needed[n] for n in cat_needs):
                 name = cat_needs[idx % len(cat_needs)]
                 if assigned[name] < posts_needed[name]:
-                    max_units_per_post = self.PRODUCT_MAX_RUNS.get(name, 5) * self.UNITS_PER_RUN
+                    max_units_per_post = self.PRODUCT_MAX_RUNS.get(name, 5) * self._units_per_run(name)
                     post_need = min(remaining_need[name], max_units_per_post)
                     remaining_need[name] -= post_need
                     assigned[name] += 1
@@ -639,29 +729,21 @@ class IslandMineForest(Island,LoginHandler):
             for (target_category, name), deficit in self._seasonal_needs_count.items():
                 if target_category != category:
                     continue
-                planned = sum(-(-count // self.UNITS_PER_RUN) * self.UNITS_PER_RUN
+                units_per_run = self._units_per_run(name)
+                planned = sum(-(-count // units_per_run) * units_per_run
                               for product, count in all_to_plant[category] if product == name)
                 remaining_target = max(0, deficit - planned)
                 while remaining_target > 0 and len(all_to_plant[category]) < idle_count:
-                    max_units = self.PRODUCT_MAX_RUNS.get(name, 5) * self.UNITS_PER_RUN
+                    max_units = self.PRODUCT_MAX_RUNS.get(name, 5) * units_per_run
                     post_need = min(remaining_target, max_units)
                     all_to_plant[category].append((name, post_need))
-                    remaining_target -= -(-post_need // self.UNITS_PER_RUN) * self.UNITS_PER_RUN
+                    remaining_target -= -(-post_need // units_per_run) * units_per_run
 
             # 所有缺口产物岗位需求满足后，剩余空闲 → 按配置分配默认产物
             remaining = idle_count - len(all_to_plant[category])
-            # 沿用岗位数配置，默认产物可由手工设置或独立规划工具写入。
-            if category == 'mine':
-                default_count = min(self.config.IslandMine_MineSilver, remaining)
-                default_product = getattr(self.config, 'IslandMine_DefaultOre', 'Silver')
-                if default_product not in ('Copper', 'Aluminium', 'Iron', 'Sulphur', 'Silver'):
-                    default_product = 'Silver'
-            else:
-                default_count = min(self.config.IslandForest_CutElegant, remaining)
-                default_product = getattr(self.config, 'IslandForest_DefaultWood', 'Elegant')
-                if default_product not in ('Practical', 'Selected', 'Elegant'):
-                    default_product = 'Elegant'
-            for _ in range(default_count):
+            # MineSilver / CutElegant（配置名沿用）：几个空闲岗位生产默认产物，其余空着。
+            # 默认产物由 DefaultOre / DefaultWood 选择，未知值退回银矿 / 典雅之木
+            for _ in range(min(default_count, remaining)):
                 all_to_plant[category].append((default_product, None))
 
             if all_to_plant[category]:
@@ -673,22 +755,10 @@ class IslandMineForest(Island,LoginHandler):
         # ===== 步骤4：执行种植（无需买种子） =====
         if any(all_to_plant.values()):
             # 处理矿山
-            for i, pid in enumerate(idle_posts['mine']):
-                if i >= len(all_to_plant['mine']):
-                    break
-                product, need_count = all_to_plant['mine'][i]
-                time_var = f'time_{pid}'
-                logger.info(f"[岛屿-矿山林场] 种植矿山 {pid}: {self._item_cn(product)}")
-                self.post_plant(self.posts[pid]['button'], product, 'mine', time_var, need_count=need_count)
+            self._schedule_collection('mine', idle_posts['mine'], all_to_plant['mine'])
 
             # 处理林场
-            for i, pid in enumerate(idle_posts['forest']):
-                if i >= len(all_to_plant['forest']):
-                    break
-                product, need_count = all_to_plant['forest'][i]
-                time_var = f'time_{pid}'
-                logger.info(f"[岛屿-矿山林场] 种植林场 {pid}: {self._item_cn(product)}")
-                self.post_plant(self.posts[pid]['button'], product, 'forest', time_var, need_count=need_count)
+            self._schedule_collection('forest', idle_posts['forest'], all_to_plant['forest'])
 
         # ===== 收集完成时间 =====
         future_finish = []
@@ -709,3 +779,27 @@ class IslandMineForest(Island,LoginHandler):
         if self.island_error:
             from module.exception import GameBugError
             raise GameBugError("检测到岛屿ERROR1，需要重启")
+
+    def _default_collection(self, category):
+        items = {item['name'] for item in self.inventory_config[category]['items']}
+        if category == 'mine':
+            product = getattr(self.config, 'IslandMine_DefaultOre', 'Silver')
+            return (product if product in items else 'Silver'), self.config.IslandMine_MineSilver
+        product = getattr(self.config, 'IslandForest_DefaultWood', 'Elegant')
+        return (product if product in items else 'Elegant'), self.config.IslandForest_CutElegant
+
+    def _schedule_collection(self, category, posts, orders):
+        failed = set()
+        usable_orders = iter(orders)
+        for post_id in posts:
+            for product, need_count in usable_orders:
+                if product not in failed:
+                    break
+            else:
+                return
+            logger.info(f"[岛屿-矿山林场] {post_id}: 安排{self._item_cn(product)}")
+            success = self.post_plant(self.posts[post_id]['button'], product, category, f'time_{post_id}',
+                                      need_count=need_count)
+            if self.direct_production and not success:
+                failed.add(product)
+                self.recover_production_dispatch(product)

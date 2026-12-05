@@ -3,11 +3,12 @@
  */
 
 import { Select } from './FormControls'
-import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import { memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import { ArrowDownUp, Download, LayoutGrid, Pause, Play, Search, Terminal, Trash2 } from 'lucide-react'
 import { api } from '../api/client'
 import type { Logs as LogsData, LogEntry } from '../api/types'
+import { usePageRead } from '../app/usePageRead'
 import { useApp, useConnection } from '../app/context'
 import { Empty } from '../components/ui'
 import { Input } from './ui/input'
@@ -29,7 +30,7 @@ export {LogLine} from './log-panel/log-line'
  * @param active 面板是否在前台；false 时暂停跟随滚动。
  * @param logs 外部注入的日志流；提供后组件不再自行订阅推送，仅接受该实例的日志。
  */
-export const LogPanel = memo(function LogPanel({active = true, logs}: {active?: boolean; logs?: LogsData | null}) {
+export const LogPanel = memo(function LogPanel({active = true, logs, onEntries}: {active?: boolean; logs?: LogsData | null; onEntries?: (entries: LogEntry[]) => void}) {
   const {instance = ''} = useParams()
   const [entries, setEntries] = useState<LogEntry[]>([])
   const [search, setSearch] = useState('')
@@ -42,6 +43,15 @@ export const LogPanel = memo(function LogPanel({active = true, logs}: {active?: 
   const connection = useConnection()
   const external = logs !== undefined
   const {notify, ui} = useApp()
+  const loadSnapshot = useCallback(async () => {
+    const requestCursor = logCursor.current
+    if (logEventCursor.current === null) logEventCursor.current = requestCursor
+    const revision = logRevision.current, generation = logGeneration.current
+    const snapshot = await api.request('logs.get', {instance})
+    return {requestCursor, revision, generation, snapshot}
+  }, [instance])
+  const snapshotRead = usePageRead(JSON.stringify([instance, connection, external]), connection === 'ready' && !external, loadSnapshot)
+  useEffect(() => {onEntries?.(entries)}, [onEntries, entries])
   const scroll = useRef<HTMLDivElement>(null)
   /* 已渲染到的最大日志 id：大于它的增量行做入场动画（初始加载不播）。 */
   const freshFrom = useRef<number | null>(null)
@@ -141,43 +151,39 @@ export const LogPanel = memo(function LogPanel({active = true, logs}: {active?: 
 
   useEffect(() => {
     if (connection !== 'ready' || external) return
-    let active = true
     const buf = logBuffer.current
     if (buf.timer !== null) {
       clearTimeout(buf.timer)
       buf.timer = null
     }
-    // 同实例恢复时保留已有窗口和未显示的微批数据，请求只补齐新记录。
-    const requestCursor = logCursor.current
-    // 首次订阅/重连之前已有快照时，以请求前游标判断重启；响应不会推进事件游标。
-    if (logEventCursor.current === null) logEventCursor.current = requestCursor
-    const requestRevision = logRevision.current
-    const requestGeneration = logGeneration.current
-    void api.request('logs.get', {instance}).then(value => {
-      if (!active) return
-      const known = buf.reset ? buf.entries : [...entriesRef.current, ...buf.entries]
-      const snapshot = prepareLogSnapshot(known, value, {
-        requestCursor, currentCursor: logCursor.current,
-        newerEvent: requestRevision !== logRevision.current,
-        generationChanged: requestGeneration !== logGeneration.current,
-      })
-      if (!snapshot) return
-      if (snapshot.reset) {
-        logGeneration.current++
-        logEventCursor.current = null
-      }
-      logCursor.current = snapshot.cursor
-      queueLogEvent(buf, snapshot)
-      if (activeRef.current) flushBuffer.current()
-    }).catch(error => notify(error.message, true))
     return () => {
-      active = false
       if (buf.timer !== null) {
         clearTimeout(buf.timer)
         buf.timer = null
       }
     }
-  }, [connection, instance, notify, external])
+  }, [connection, instance, external])
+
+  const loadedSnapshot = snapshotRead.data
+  useEffect(() => {
+    if (!loadedSnapshot) return
+    const buf = logBuffer.current
+    const known = buf.reset ? buf.entries : [...entriesRef.current, ...buf.entries]
+    const snapshot = prepareLogSnapshot(known, loadedSnapshot.snapshot, {
+      requestCursor: loadedSnapshot.requestCursor, currentCursor: logCursor.current,
+      newerEvent: loadedSnapshot.revision !== logRevision.current,
+      generationChanged: loadedSnapshot.generation !== logGeneration.current,
+    })
+    if (!snapshot) return
+    if (snapshot.reset) {
+      logGeneration.current++
+      logEventCursor.current = null
+    }
+    logCursor.current = snapshot.cursor
+    queueLogEvent(buf, snapshot)
+    if (activeRef.current) flushBuffer.current()
+  }, [loadedSnapshot])
+  useEffect(() => {if (snapshotRead.error) notify(snapshotRead.error, true)}, [notify, snapshotRead.error])
 
   useEffect(() => {
     if (!logs || logs.instance !== instance) return

@@ -128,7 +128,7 @@ flowchart BT
 | `stronghold.py` | `OpsiStronghold` | `os_stronghold` / `run_stronghold` | 塞壬要塞（双舰队/潜艇配合攻坚） |
 | `archive.py` | `OpsiArchive` | `os_archive` | 档案坐标购买与清理（延迟到周三） |
 | `month_boss.py` | `OpsiMonthBoss` | `clear_month_boss` | 月度 Boss（适应性预检查 203/203/156） |
-| `explore.py` | `OpsiExplore` | `os_explore` | 每月开荒（逐区解锁，失败重试后抛 `GameStuckError`） |
+| `explore.py` | `OpsiExplore` | `os_explore` | 每月开荒，暂缓未解锁海域，末轮重打后记录当月跳过海域 |
 | `explore_cleanup.py` | `OpsiExploreCleanup` | `os_explore_cleanup` | 普通海域事件补扫（开荒完成后按原顺序补查，使用独立月度断点） |
 | `cross_month.py` | `OpsiCrossMonth` | `os_cross_month(_end)` | 等到重置前 10 分钟抢清每日 |
 | `fleet_auto_change.py` | `OpsiFleetAutoChange` | `run()` | 练级队列轮换舰队 |
@@ -351,6 +351,7 @@ OCR：行动力面板 / 黄币 / 紫币 ──▶ 决策（智能调度状态机
 - 智能开荒每图完成保存 `return_to_port=True`；补币达标或整轮补扫收尾后先关闭行动力面板、返回 NY 港区，再清除回港标记并交回主循环。旧断点缺少标记时也先回港，失败时不提前标记完成。每次大世界自律寻敌启动清空上一轮的开启重试预算，避免领奖和换海域时间造成误报；扫描与事件续查边界不变。
 
 - 进度状态全部持久化在配置文件：`OpsiExplore_LastZone`、`OpsiExploreCleanup_State`、智能调度的状态键（`_get_smart_scheduling_state_value`，存于配置而非内存，防进程重启丢账）、各任务 `NextRun/LastRun`。
+- 正常轮暂缓无法压制或未解锁的普通海域。最终重打及复查无进一步进度后，将剩余海域记入当月跳过名单，常规补扫避开这些海域，档案坐标随开荒完成状态放行。
 - 智能开荒本月尚未达到压制门槛时，每日、防行动力溢出、港口商店、深渊、隐秘、要塞、月度 Boss、耄耋相接按30个普通海域门槛，档案坐标按全部路线海域门槛，让这些普通调度任务在初始化游戏前记录当天有效的 `Storage.Storage.SmartExploreDelay`，临时排在智能调度之后。第一轮优先进入24号海域；有效路线进度或全球地图不同截图连续确认的压制数量达到相应门槛后即放行；启用档案坐标时计数继续观测到全路线门槛，不在30处提前停止。只在新建运行队列中调整顺序或等待时间，不改任务 `Scheduler.NextRun` 或用户优先级；达标或跨服务器日后恢复原队列。任务自身的失败冷却和用户另选的未来时间仍有效；显式“执行一次”跳过这项调度让位，月末商店的购买日期限制仍先行检查。月末模式到购买日后不再被普通商店的旧月初禁购数字拦住。回归见 `tests/test_opsi_smart_explore_task_delay.py`、`tests/test_opsi_shop_month_end.py`。
 - 遇到明确的周边海域未压制提示时，商店与防溢出只延期当前任务至下一服务器零点，并保存当天有效的 `ZoneLockedUntil`；防溢出调度不提前覆盖这个时间。每日委托沿原流程逐条跳过锁定海域，其他可完成委托继续；未被任务内部消化的 `OSZoneLockedError` 由调度器将当前任务延期到服务器日更新并继续其他任务，不消耗故障恢复次数、不重启。异常类型统一定义在 `module/exception.py`，原导入路径仍兼容；未知导航失败仍走原异常恢复，不当作明确锁定。
 - 地图事件续查记录保存在隐藏配置 `OpsiHazard1Leveling.OpsiHazard1Leveling.PendingMapEvent`（`MapEventResumeMixin` 维护）：看到明石/扫描装置、开始购买或装置提交物品后的自律之前写入，记录服务器、重置周期、海域、事件类型、格子、装置模式/是否已提交物品/剩余自律次数与当时舰队。购买或装置后续自律真正完成后才清除；卡死重启、进程中断保留记录，侵蚀一下一轮优先续查。服务器、重置周期、海域、事件类型/格子不符即作废；「已提交物品」按剩余次数补自律（敌人模式共 3 次、资源模式 1 次），不要求对应事件再次完成。
@@ -403,7 +404,7 @@ OCR：行动力面板 / 黄币 / 紫币 ──▶ 决策（智能调度状态机
 ## 17. 已知限制
 
 - `alas.py` 的 `opsi_daily_delay()` 转发到 `OSCampaignRun.opsi_daily_delay()`，但该方法在整个 `module/` 中没有定义（截至 2026-09）——启用该任务会 `AttributeError`，属待修缺陷。
-- 地图事件续查目前只在 `OpsiHazard1Leveling` 单轮入口触发（`_run_hazard1_leveling_once()` → `_resume_pending_map_event()`）；其他大世界任务在事件处卡死重启后仍按各自流程重新扫描，不在本轮开始主动续查。
+- 地图事件续查由侵蚀一单轮入口和短猫单海域入口触发。短猫首次开工时在原指定安全海域检查 `PendingMapEvent`，重扫一次或补完装置剩余自律，然后走常规循环。续查阶段不挪队重扫。
 - `OpsiHazard1Leveling` 的练度检查 `os_check_leveling` 没有独立调度入口，只能作为 CL1 前置或被代理调用；`OpsiCheckLeveling` 是配置组而非任务，WebUI 上不可单独启用。
 - 自律寻敌要求游戏内已通关大世界剧情；未解锁的账号在 `run_auto_search` 会持续卡识别直到底层超时。
 - 球面图定位依赖固定模板与单应性参数，分辨率/画质异常时的恢复能力有限（详见[地图系统与检测](../map.md)的限制节）。

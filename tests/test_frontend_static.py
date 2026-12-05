@@ -2,11 +2,14 @@
 import mimetypes
 import tempfile
 import unittest
+from unittest.mock import patch
 
+from starlette.responses import PlainTextResponse
 from starlette.testclient import TestClient
 
 from module.api.app import create_app
 from module.api.static import ensure_static_mime_types
+from module.runtime.setting import State
 from tests.test_api import fixture
 
 
@@ -25,6 +28,18 @@ class FrontendStaticTests(unittest.TestCase):
         (dist / 'icons/nested.svg').write_text('<svg/>')
         (dist / 'assets/app.css').write_text('body {color: red}')
         self.client = TestClient(create_app(root=root, password='', manage_runtime=False, mount_mcp=False))
+
+    def test_dev_mode_proxies_pages_and_assets_instead_of_old_dist(self):
+        async def vite(scope, receive, send):
+            await PlainTextResponse('vite-dev')(scope, receive, send)
+
+        with patch.object(State, 'frontend_dev', True), patch(
+            'module.api.frontend_dev.FrontendDevProxy', return_value=vite
+        ):
+            client = TestClient(create_app(root=self.root, password='', manage_runtime=False, mount_mcp=False))
+        for path in ('/', '/task/Alas', '/assets/app.css', '/@vite/client'):
+            self.assertEqual(client.get(path).text, 'vite-dev')
+        self.assertNotEqual(client.get('/robots.txt').text, 'vite-dev')
 
     def test_public_resources_are_files(self):
         response = self.client.get('/oil.webp')

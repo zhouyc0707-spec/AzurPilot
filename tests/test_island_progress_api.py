@@ -22,7 +22,8 @@ class IslandProgressApiTests(unittest.TestCase):
                 'ImportedTargets': format_imported_targets({2014: 500, 3055: 10}),
             }},
         }
-        self.configs = SimpleNamespace(root=Path('isolated'), read=Mock(return_value=(self.data, 'rev')))
+        self.configs = SimpleNamespace(root=Path('isolated'), directory=Path('isolated/config'),
+                                       read=Mock(return_value=(self.data, 'rev')))
 
     def test_missing_snapshot_includes_all_current_fields_with_unknown_quantities(self):
         with patch('module.island.seasonal_progress.load_progress', return_value=None) as load:

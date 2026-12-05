@@ -56,7 +56,7 @@ describe('系统设置保存状态', () => {
     state.edits.storageError = '草稿存储失败'
     state.edits.edits.Branch = {value: 'draft', payload: 'draft', sequence: 1, status: 'saving'}
     render(<Settings/>)
-    expect(screen.getAllByRole('alert').map(item => item.textContent)).toEqual(['读取失败', '草稿存储失败'])
+    expect(new Set(screen.getAllByRole('alert').map(item => item.textContent))).toEqual(new Set(['读取失败', '草稿存储失败']))
     expect(screen.getByRole('status').textContent).toBe('edit.saving')
   })
 

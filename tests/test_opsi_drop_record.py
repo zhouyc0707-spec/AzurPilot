@@ -147,7 +147,7 @@ class TestOpsiDropRecordLookup(FakeConfigTestCase):
 
 
 class TestMigrationThroughConfigUpdate(unittest.TestCase):
-    """走真实 config_update，拆分旧开关并归一化为本地截图选项。"""
+    """走真实 config_update，拆分旧开关并保留本地解析档位。"""
 
     def make_config(self, old):
         """直接调用迁移器，不初始化会保存用户配置的 AzurLaneConfig。"""
@@ -158,7 +158,7 @@ class TestMigrationThroughConfigUpdate(unittest.TestCase):
         config = self.make_config({'DropRecord': {'OpsiRecord': 'save_and_upload'}})
         for arg in OPSI_RECORD_ARGS:
             with self.subTest(arg=arg):
-                self.assertEqual(getattr(config, f'DropRecord_{arg}'), 'save')
+                self.assertEqual(getattr(config, f'DropRecord_{arg}'), 'save_and_upload')
 
     def test_already_migrated_keys_keep_user_values(self):
         """迁移过的开关保持用户改过的值，只有还缺的那些由旧值补齐。
@@ -171,7 +171,7 @@ class TestMigrationThroughConfigUpdate(unittest.TestCase):
             'OpsiMeowfficerFarming': 'save_and_upload',
         }})
         self.assertEqual(config.DropRecord_OpsiAbyssal, 'do_not')
-        self.assertEqual(config.DropRecord_OpsiMeowfficerFarming, 'save')
+        self.assertEqual(config.DropRecord_OpsiMeowfficerFarming, 'save_and_upload')
         self.assertEqual(config.DropRecord_OpsiExplore, 'save')
 
     def test_old_config_keeps_other_drop_settings(self):
@@ -180,11 +180,11 @@ class TestMigrationThroughConfigUpdate(unittest.TestCase):
         self.assertEqual(config.DropRecord_CombatRecord, 'do_not')
 
     def test_fresh_config_falls_back_to_defaults(self):
-        """全新配置没有旧键，7 个开关拿参数定义里的默认值。"""
+        """全新配置用本地解析档位作为大世界掉落记录默认值。"""
         config = self.make_config({'DropRecord': {'RetentionDays': 3}})
         for arg in OPSI_RECORD_ARGS:
             with self.subTest(arg=arg):
-                self.assertEqual(getattr(config, f'DropRecord_{arg}'), 'do_not')
+                self.assertEqual(getattr(config, f'DropRecord_{arg}'), 'upload')
 
 
 class TestMeowfficerStatisticsStayWired(FakeConfigTestCase):
@@ -192,7 +192,7 @@ class TestMeowfficerStatisticsStayWired(FakeConfigTestCase):
 
     def test_method_matrix_drives_save_and_local(self):
         cases = (
-            ('do_not', False, True),
+            ('do_not', False, False),
             ('save', True, True),
             ('upload', False, True),
             ('save_and_upload', True, True),
