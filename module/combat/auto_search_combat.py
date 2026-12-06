@@ -357,7 +357,7 @@ class AutoSearchCombat(MapOperation, Combat, CampaignStatus):
             emotion_reduce (bool): 是否扣减心情。
             fleet_index (int): 当前画面显示的舰队编号（1 或 2），用于选择心情账本。
             battle (tuple[int, int], optional): 当前战斗场次信息 (当前战斗计数, 总战斗计数)。默认为 None。
-            expected_end (callable, optional): 外部传入的战斗结束判定回调函数。默认为 None。
+            expected_end (callable, optional): 提前识别任务专用结算画面的回调，只识别、不点击。默认为 None。
             shipwreck_reduce (bool, optional): 是否记录本场结果的额外心情扣减，默认跟随基础扣减。
                 联盟多队模式仅首场扣基础心情，但每场仍需观察结果。
 
@@ -434,6 +434,10 @@ class AutoSearchCombat(MapOperation, Combat, CampaignStatus):
                     self.combat_result_record(fleet_unavailable=True)
                     break
 
+                if callable(expected_end) and expected_end():
+                    self.device.screenshot_interval_set()
+                    break
+
                 if self.handle_submarine_call(submarine_mode, call=force_call):
                     continue
                 if self.handle_combat_controls(auto):
@@ -473,9 +477,6 @@ class AutoSearchCombat(MapOperation, Combat, CampaignStatus):
                     confirm_timer.reset()
                     break
                 if self.is_auto_search_running():
-                    self.device.screenshot_interval_set()
-                    break
-                if callable(expected_end) and expected_end():
                     self.device.screenshot_interval_set()
                     break
 

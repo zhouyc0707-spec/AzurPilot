@@ -26,6 +26,12 @@ class CoalitionCombat(CoalitionUI, CampaignBase):
         """多队整关扣一次基础心情，单队每次重新进入战斗都扣减。"""
         return self.battle_count == 0 or self.config.Coalition_Fleet == 'single'
 
+    def _coalition_result_confirm_button(self):
+        for button in self.coalition_result_confirm_buttons:
+            if self.appear(button, offset=(20, 20)):
+                return button
+        return None
+
     def coalition_combat_re_enter(self, skip_first_screenshot=True):
         """处理一轮战斗结束到下一轮战斗重新加载进入的过程。
 
@@ -33,7 +39,7 @@ class CoalitionCombat(CoalitionUI, CampaignBase):
             skip_first_screenshot (bool): 是否跳过首次截图。
 
         Pages:
-            in: BATTLE_STATUS
+            in: BATTLE_STATUS 或联合出击奖励确认
             out: is_combat_executing
 
         Raises:
@@ -52,6 +58,14 @@ class CoalitionCombat(CoalitionUI, CampaignBase):
             else:
                 self.device.screenshot()
 
+            # 结算弹窗可能遮在战斗界面上，确认消失后再判断是否进入下一战。
+            confirm = self._coalition_result_confirm_button()
+            if confirm is not None:
+                self.combat_result_observe()
+                self.appear_then_click(confirm, offset=(20, 20), interval=2)
+                status_clicked = False
+                continue
+
             # 退出条件
             if self.is_combat_loading():
                 break
@@ -66,11 +80,6 @@ class CoalitionCombat(CoalitionUI, CampaignBase):
             self.combat_result_observe()
             if self.appear_then_click(BATTLE_STATUS, offset=(80, 20), interval=2):
                 # 偏移约 (+53, +3)
-                continue
-            if any(self.appear_then_click(button, offset=(20, 20), interval=2)
-                   for button in self.coalition_result_confirm_buttons):
-                # 战斗结束，停止点击战斗状态
-                status_clicked = False
                 continue
             # 联动活动可能有舰船掉落弹窗
             if self.handle_get_ship():
@@ -93,15 +102,10 @@ class CoalitionCombat(CoalitionUI, CampaignBase):
                     click_timer.reset()
 
     def auto_search_combat_end(self):
-        """检测自律战斗是否到达结算阶段。
-
-        Returns:
-            bool: 出现战斗状态结算界面时返回 True。
-        """
-        if self.handle_battle_status():
-            return False
-        if self.appear(BATTLE_STATUS, offset=(80, 20)):
+        """检测联合出击的奖励弹窗或结算按钮，交给结算循环继续处理。"""
+        if self._coalition_result_confirm_button() is not None:
             return True
+        return self.appear(BATTLE_STATUS, offset=(80, 20)) and not self.is_combat_executing()
 
     def coalition_combat(self, auto='combat_auto'):
         """执行联合出击的多轮战斗循环。

@@ -170,6 +170,8 @@ module/
 
 「真理学院的转校生」的联合作战和剧情共用 `CampaignEvent.ui_goto_veritas()`。国服使用游戏首页的专用活动入口，台服从出击菜单进入。导航确认真理学院页面后才继续；进入入口尝试阶段后 12 秒仍无法确认时抛出 `GameStuckError`，交由调度器恢复。回归覆盖国服两种首页、台服入口和误入普通活动页后的超时。 [真理学院导航测试](../../../tests/test_veritas_navigation.py)
 
+联合出击在战斗执行阶段识别「合计获得奖励」或沉船专用确认。结算循环先记录已识别的战斗结果，再按原点击间隔确认弹窗，随后根据新截图确认进入下一战或回到活动页。
+
 ### 宿舍计划（module/private_quarters）
 
 `PrivateQuarters(PQInteract, PQShop)`：进入宿舍菜单 → 宿舍计划；先读取每日互动剩余次数，再按配置购买每周玫瑰（金币）与蛋糕（钻石，商店复用 `module/shop` 的 `ShopClerk` 框架），进入目标舰娘房间执行对话与触摸互动。精力徽章必须为有效的 `0—3/3`；只有连续两次有效 `0/3` 才跳过互动，无法确认时继续交由互动流程的超时保护处理。可选舰娘及所在场景以 `PQInteract.available_targets` 为准；服务器差异以 `PrivateQuarters.not_supported_filter` 为准，TW 服无商店。

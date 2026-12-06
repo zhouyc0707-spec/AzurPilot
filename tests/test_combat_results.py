@@ -328,6 +328,22 @@ class CombatResultTests(unittest.TestCase):
                 self.assertFalse(campaign._withdraw)
                 self.assertEqual(campaign.combat_result.rank, 'A')
 
+    def test_coalition_confirms_direct_reward_before_leaving_combat(self):
+        cases = ((CoalitionCombat, COALITION_REWARD_CONFIRM), (CoalitionScuttleRun, SCUTTLE_CONFIRM))
+        for (cls, confirm), combat_visible in product(cases, (False, True)):
+            with self.subTest(task=cls.__name__, combat_visible=combat_visible):
+                reward = screen(confirm, 'COMBAT') if combat_visible else screen(confirm)
+                replay = ScreenReplay([screen('COMBAT'), reward, reward, screen('COALITION')])
+                campaign = replay.make_campaign(cls)
+                campaign.config.Coalition_Fleet = 'single'
+                campaign.FUNCTION_NAME_BASE = 'battle_'
+                campaign.combat_preparation = Mock()
+                campaign.in_coalition = Mock(side_effect=lambda: 'COALITION' in replay.device.image)
+                with patch('module.base.timer.time', side_effect=lambda: replay.time):
+                    campaign.coalition_combat()
+                self.assertEqual(replay.click_frames, [(1, confirm.name)])
+                self.assertEqual(campaign.emotion.reduce.call_args_list, [call(1)])
+
     def test_real_emotion_ledger_obeys_modes_shared_fleet_books_and_sinking_ignore(self):
         for mode, public, book, ignore, rank in product(
                 ('calculate', 'ignore', 'calculate_ignore'), (False, True), (False, True),
