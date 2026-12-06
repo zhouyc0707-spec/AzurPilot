@@ -168,6 +168,8 @@ module/
 
 `Coalition(CoalitionCombat, CampaignEvent)` 主循环：`Coalition_Mode`（含 tc1/tc2/tc3 与 easy/normal/hard 的双向兼容转换）与 `Coalition_Fleet` 决定目标，`coalition_ensure_mode()` 切换 story/battle，按 PT 与金币停止条件刷战斗；无油图标的活动先到战役菜单检查停止条件。`CoalitionSP` 只跑一次 SP 后延迟到次日。正常多队整关扣一次基础心情，单队每轮扣基础心情，各内部战斗独立记录非 S 额外消耗。`CoalitionScuttleRun`（沉船）整关只扣一次基础心情并豁免额外消耗，通过确认按钮集合处理 `SCUTTLE_CONFIRM`，复用公共战斗循环；SP 只有明确 S 且没有战败才按成功收尾。
 
+「真理学院的转校生」的联合作战和剧情共用 `CampaignEvent.ui_goto_veritas()`。国服使用游戏首页的专用活动入口，台服从出击菜单进入。导航确认真理学院页面后才继续；进入入口尝试阶段后 12 秒仍无法确认时抛出 `GameStuckError`，交由调度器恢复。回归覆盖国服两种首页、台服入口和误入普通活动页后的超时。 [真理学院导航测试](../../../tests/test_veritas_navigation.py)
+
 ### 宿舍计划（module/private_quarters）
 
 `PrivateQuarters(PQInteract, PQShop)`：进入宿舍菜单 → 宿舍计划；先读取每日互动剩余次数，再按配置购买每周玫瑰（金币）与蛋糕（钻石，商店复用 `module/shop` 的 `ShopClerk` 框架），进入目标舰娘房间执行对话与触摸互动。精力徽章必须为有效的 `0—3/3`；只有连续两次有效 `0/3` 才跳过互动，无法确认时继续交由互动流程的超时保护处理。可选舰娘及所在场景以 `PQInteract.available_targets` 为准；服务器差异以 `PrivateQuarters.not_supported_filter` 为准，TW 服无商店。
