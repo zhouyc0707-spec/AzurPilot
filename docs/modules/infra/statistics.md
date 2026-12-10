@@ -336,6 +336,8 @@ flowchart TD
 
 事实聚合的四个来源各自独立降级：任务运行摘要来自日报库自身（调度器在任务前后打点）、资源变化来自 `resource_stats` 的窗口首末快照、委托收益来自 `cl1_db` 的按月条目、侵蚀 1 事件来自 `record_cl1_battle_event` 逐场打点。LLM 配置不完整或 OnePush 无 provider 时直接置 `failed(error_kind='configuration')`，不调用模型。
 
+日报和错误分析共用 OpenCode Go 的客户端请求头。API Base 包含 opencode.ai 时，两处调用带有每进程稳定的会话标识和 User-Agent，满足服务端 MissingSessionID 校验。
+
 日报资源摘要在 SQLite 只读快照中流式读取，不占用资源采样的进程内写入锁；每条历史时间只解析一次。保留空格分隔、不同小数精度、乱序旧时间及每列独立的缺失值规则，同一时刻按最后追加记录取值，结束边界仍排除。为兼容这些历史格式，摘要暂不按原始时间文本截断；普通图表的字符串边界则直接形成 SQL 范围条件，保留原有按 `id` 排序与数量上限。
 
 ## 7. 调用关系
