@@ -106,6 +106,26 @@ class RuntimeService:
         self.configs.path(instance)
         return ProcessManager.get_manager(instance)
 
+    @staticmethod
+    def _display_snapshot(name, manager):
+        """启停占锁时复用整份快照，避免读取半套按钮状态或等待进程队列。"""
+        if manager is None:
+            return 2, None, None, False, None
+        lock = ProcessManager._get_lifecycle_lock(name)
+        if not lock.acquire(blocking=False):
+            return vars(manager).get('_last_display_snapshot', (
+                getattr(manager, '_last_display_state', 2), None, None, False, None))
+        try:
+            state = manager.display_state() if isinstance(manager, ProcessManager) else manager.state
+            running = getattr(manager, 'current_task', None) if state == 1 else None
+            single = single_task_state(manager, alive=state == 1)
+            snapshot = (state, running, single, bool(getattr(manager, 'stopping', False)),
+                        getattr(manager, 'started_func', None))
+            manager._last_display_snapshot = snapshot
+            return snapshot
+        finally:
+            lock.release()
+
     def instances(self) -> list[dict]:
         """获取所有配置实例的状态列表。
 
@@ -120,8 +140,9 @@ class RuntimeService:
             # ServerName 仅用于开服检测；自动包名的地区要等设备检测后才能确定。
             region = to_server(package) if package and package != 'auto' else None
             manager = ProcessManager._processes.get(name)
-            result.append({'name': name, 'status': STATES.get(manager.state, 'stopped') if manager else 'stopped',
-                           'currentTask': getattr(manager, 'current_task', None) if manager and manager.state == 1 else None,
+            state, current_task, *_ = self._display_snapshot(name, manager)
+            result.append({'name': name, 'status': STATES.get(state, 'stopped'),
+                           'currentTask': current_task,
                            'serial': emulator.get('Serial', 'auto'), 'server': emulator.get('ServerName', 'cn'),
                            'region': region})
         return result
@@ -144,13 +165,7 @@ class RuntimeService:
         from module.config.time_source import now as current_time
         from module.submodule.utils import get_available_mod
         now = current_time().isoformat(sep=' ')
-        # 一次快照供状态和按钮共同使用，避免自然退出或重新启动期间字段互相矛盾。
-        with ProcessManager._get_lifecycle_lock(instance):
-            state = manager.state if manager else 2
-            running = getattr(manager, 'current_task', None) if state == 1 else None
-            single_task = single_task_state(manager, alive=state == 1) if manager else None
-            stopping = bool(getattr(manager, 'stopping', False)) if manager else False
-            started_func = getattr(manager, 'started_func', None)
+        state, running, single_task, stopping, started_func = self._display_snapshot(instance, manager)
         if single_task:
             running = single_task['name']
         from module.island.seasonal_scheduler import effective_task_enabled
@@ -185,7 +200,8 @@ class RuntimeService:
                 'stopping': stopping,
                 'singleTask': single_task,
                 'schedulerRunning': state == 1 and started_func in {'alas', *get_available_mod()},
-                'tasks': tasks, 'resources': resources, 'maintenance': maintenance,
+                'tasks': tasks, 'resources': resources,
+                'maintenance': maintenance,
                 'emulator': data.get('Alas', {}).get('Emulator', {})}
 
     def start(self, instance: str, task: str = None) -> dict:
@@ -237,7 +253,8 @@ class RuntimeService:
         alas = data.get('Alas', {})
         settings = alas.get('EmulatorManagement', {})
         manager = ProcessManager._processes.get(instance)
-        running = bool(manager and manager.state == 1 and manager.started_func == 'alas')
+        state, _, _, _, started_func = self._display_snapshot(instance, manager)
+        running = state == 1 and started_func == 'alas'
         sample = manager.emulator_uptime_snapshot() if manager else {}
         if sample.get('serial') != str(alas.get('Emulator', {}).get('Serial', '')):
             sample = {}

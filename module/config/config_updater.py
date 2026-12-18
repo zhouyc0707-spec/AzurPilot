@@ -495,6 +495,9 @@ class ConfigGenerator:
                     deep_default(events, keys=event.directory, value=name)
         for event in sorted(self.event):
             name = events.get(event.directory, event.directory)
+            if lang == 'zh-MIAO':
+                # 本地喵语没有对应区服，保留译名，新增活动优先使用国服名称。
+                name = deep_get(old, keys=f'Campaign.Event.{event.directory}') or event.cn or name
             deep_set(new, keys=f'Campaign.Event.{event.directory}', value=name)
             if not (event.is_war_archives or event.is_raid or event.is_coalition):
                 deep_set(new, keys=f'EventGeneral.UnifiedEvent.{event.directory}', value=name)
@@ -616,6 +619,8 @@ class ConfigGenerator:
                    args.json -----+-----> args.json
         """
         for server in ARCHIVES_PREFIX.keys():
+            # 普通活动按开服日期倒序保留最近两期，同日自选复刻算一期。
+            recent_event_dates = set()
             for event in self.event:
                 name = event.__getattribute__(server)
 
@@ -642,9 +647,9 @@ class ConfigGenerator:
                             for task in COALITIONS:
                                 insert(task)
                     else:
-                        if not hasattr(self, f'_{server}_latest_event_date'):
-                            setattr(self, f'_{server}_latest_event_date', int(event.date))
-                        if int(event.date) == getattr(self, f'_{server}_latest_event_date'):
+                        if len(recent_event_dates) < 2:
+                            recent_event_dates.add(event.date)
+                        if event.date in recent_event_dates:
                             for task in EVENTS + MIXED_CAMPAIGNS:
                                 insert(task)
                             unified_opts = deep_get(

@@ -27,6 +27,11 @@ from multiprocessing import Event, Process, Queue, set_start_method
 from pathlib import Path
 from typing import Optional
 
+from module.base.blas_threads import configure_blas_threads
+
+configure_blas_threads()
+
+
 if sys.platform != "win32":
     import resource
     try:
@@ -43,14 +48,18 @@ from deploy.uv import (
     log_command_output,
     redact_sensitive_text,
 )
-from module.logger import get_log_file_path, logger
-from module.runtime import worker_registry
-from module.runtime.process_control import pid_exists, process_created_at, stop_process, stop_process_tree
-from module.runtime.setting import (
-    State,
-    clear_dependency_sync_pending,
-    is_dependency_sync_pending,
-)
+
+# spawn 会在每个子进程里重放入口。SyncManager 只中转数据，不应加载
+# module.runtime 的日志初始化、Rich 和部署配置；WebUI 在 func 内按需导入。
+if __name__ != "__mp_main__":
+    from module.logger import get_log_file_path, logger
+    from module.runtime import worker_registry
+    from module.runtime.process_control import pid_exists, process_created_at, stop_process, stop_process_tree
+    from module.runtime.setting import (
+        State,
+        clear_dependency_sync_pending,
+        is_dependency_sync_pending,
+    )
 
 
 
@@ -419,7 +428,10 @@ def func(
         Exception: WebUI 启动失败时向外抛出。
     """
     # WebUI 子进程的日志只落独立文件；stdout/stderr 保持原样，任务子进程照常继承控制台。
-    from module.logger import set_console_logger, set_file_logger
+    if __name__ == "__mp_main__":
+        global State, logger
+        from module.runtime.setting import State
+    from module.logger import logger, set_console_logger, set_file_logger
     try:
         set_file_logger('webui')
         logger.info('[GUI] WebUI 服务开始初始化，后续详细日志：%s', logger.log_file)
@@ -479,6 +491,17 @@ def func(
         type=str,
         help="启动时运行指定配置的AzurPilot",
     )
+    memory_options = parser.add_mutually_exclusive_group()
+    memory_options.add_argument(
+        "--low-memory",
+        action="store_true",
+        help="降低任务进程内存：本地 OCR 使用 CPU，保留模型、实例设置和独立 OCR 服务。",
+    )
+    memory_options.add_argument(
+        "--low-memory-gpu-ocr",
+        action="store_true",
+        help="让 NVIDIA Windows DirectML OCR 使用低内存内核（可能较慢），保留 GPU 和 OCR 服务。",
+    )
     # -r/--reload 是父启动器参数；这里保持 parse_known_args 忽略它，
     # 不声明同名选项，避免 --r 缩写与 --run 产生歧义。
     args, _ = parser.parse_known_args()
@@ -496,6 +519,10 @@ def func(
     ssl_cert = args.ssl_cert or State.deploy_config.WebuiSSLCert
     ssl = ssl_key is not None and ssl_cert is not None
     State.electron = args.electron
+    State.low_memory = args.low_memory
+    if args.low_memory_gpu_ocr:
+        from module.ocr.windows_ml import DML_LOW_MEMORY_ENV
+        os.environ[DML_LOW_MEMORY_ENV] = "1"
     State.webui_host = host
 
     # 记录启动器配置
@@ -505,6 +532,8 @@ def func(
     logger.attr("SSL", ssl)
     logger.attr("Electron", args.electron)
     logger.attr("Reload", ev is not None)
+    if State.low_memory:
+        logger.info("[GUI] 已开启低内存模式：任务本地 OCR 使用 CPU，独立 OCR 服务设置不变")
 
     # Electron客户端特定处理
     if State.electron:
@@ -679,6 +708,21 @@ def _stop_registered_workers(
                 stopped = False
             continue
         stopped = _stop_registered_worker(pid, name, record) and stopped
+
+    try:
+        manager_record = worker_registry.get_manager(owner_pid)
+    except RuntimeError as exc:
+        logger.error(f"[GUI] 无法读取 WebUI SyncManager 登记: {exc}")
+        manager_record = None
+    if manager_record is not None:
+        try:
+            manager_pid = int(manager_record["pid"])
+            matches = worker_registry.process_matches(manager_record)
+        except (KeyError, TypeError, ValueError, RuntimeError) as exc:
+            logger.error(f"[GUI] SyncManager 登记无效: {exc}")
+            matches = None
+        if matches is True:
+            stopped = _stop_registered_worker(manager_pid, "SyncManager", manager_record) and stopped
 
     if stopped:
         try:

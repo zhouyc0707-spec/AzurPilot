@@ -116,7 +116,7 @@ class FleetEquipmentFlowTests(unittest.TestCase):
         actions = [event for event in self.events if event == 'swaps-finished' or
                    isinstance(event, tuple) and event[0] == 'apply']
         self.assertEqual(actions, [('apply', None), ('apply', None), 'swaps-finished',
-                                   ('apply', None), ('apply', CODE), ('apply', None), ('apply', CODE)])
+                                   ('apply', CODE), ('apply', CODE)])
         self.assertEqual(self.pending(), {})
 
     def test_missing_code_keeps_incoming_equipment_and_continues(self):
@@ -136,7 +136,7 @@ class FleetEquipmentFlowTests(unittest.TestCase):
 
     def test_failed_apply_recovers_only_remaining_slot(self):
         self.handler.clear_outgoing(6, [1, 4])
-        self.handler._code_apply = Mock(side_effect=[True, True, True, False])
+        self.handler._code_apply = Mock(side_effect=[True, False])
         with self.assertRaises(FleetManagementError):
             self.handler.apply_pending()
         self.assertEqual(self.pending(), {'6:4': {'fleet': 6, 'slot': 4, 'kind': 'DD', 'code_index': 0}})
@@ -158,7 +158,7 @@ class FleetEquipmentFlowTests(unittest.TestCase):
 
     def test_code_failure_after_clear_keeps_pending(self):
         self.handler.clear_outgoing(6, [4])
-        self.handler._code_apply = Mock(side_effect=[True, False])
+        self.handler._code_apply = Mock(return_value=False)
         with self.assertRaises(FleetManagementError):
             self.handler.apply_pending()
         self.assertIn('6:4', self.pending())
@@ -186,7 +186,7 @@ class FleetEquipmentFlowTests(unittest.TestCase):
         codes = [CODE, 'NDQ0LzU1NS82NjYvMC8wXDA=', 'Nzc3Lzg4OC85OTkvMC8wXDA=']
         self.handler.codes = {'DD': codes}
         self.handler.clear_outgoing(6, [4, 5, 6])
-        self.handler._code_apply = Mock(side_effect=[True, True, True, False])
+        self.handler._code_apply = Mock(side_effect=[True, False])
         with self.assertRaises(FleetManagementError):
             self.handler.apply_pending()
         self.assertNotIn('6:4', self.pending())
@@ -202,8 +202,7 @@ class FleetEquipmentFlowTests(unittest.TestCase):
         self.handler.clear_outgoing(6, [5, 6])
         self.handler._code_apply = Mock(return_value=True)
         self.handler.apply_pending()
-        self.assertEqual(self.handler._code_apply.call_count, 2)
-        self.assertEqual(self.handler._code_apply.call_args.kwargs['code'], self.handler.codes['DD'][2])
+        self.handler._code_apply.assert_called_once_with(code=self.handler.codes['DD'][2])
 
     def test_different_rows_and_fleets_start_from_their_own_first_code(self):
         self.occupied = {1, 2, 4, 5}
@@ -242,7 +241,7 @@ class FleetEquipmentFlowTests(unittest.TestCase):
                 self.occupied = {4, 5}
                 self.handler.codes = {'DD': [CODE, 'NDQ0LzU1NS82NjYvMC8wXDA=', '']}
                 self.handler.clear_outgoing(6, [4, 5])
-                self.handler._code_apply = Mock(side_effect=[True, True, True, False])
+                self.handler._code_apply = Mock(side_effect=[True, False])
                 with self.assertRaises(FleetManagementError):
                     self.handler.apply_pending()
                 saved = service.get('testpilot')['values']['FleetInfo']['FleetEquipment']['State']

@@ -237,11 +237,11 @@ class VeritasStoryTests(unittest.TestCase):
 
     def test_navigation_resets_scrolled_story_page(self):
         runner = self.make_story()
-        runner.ui_ensure = Mock()
+        runner.ui_get_current_page = Mock(return_value=page_coalition_veritas)
         runner.coalition_ensure_mode = Mock()
         runner._wait_event_story_state = Mock(side_effect=['unknown', 'story'])
         self.assertEqual(runner.ui_goto_event_story(), 'story')
-        runner.ui_ensure.assert_called_once_with(page_coalition_veritas)
+        runner.ui_get_current_page.assert_called_once_with()
         self.assertEqual(runner.coalition_ensure_mode.call_args_list, [
             call(event=self.event, mode='story'),
             call(event=self.event, mode='battle'),

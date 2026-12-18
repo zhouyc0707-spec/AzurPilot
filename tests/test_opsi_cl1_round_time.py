@@ -57,7 +57,9 @@ class FullRoundTimeTests(unittest.TestCase):
         self.runner._record_ap_and_coins = self.phase(4)
         self.runner._get_pending_event = Mock(return_value=None)
         self.runner.run_strategic_search = Mock(side_effect=self.search)
-        self.runner.map_rescan = self.phase(11)
+        self.runner.radar.predict_question = self.phase(1)
+        self.runner.clear_question_any_fleet = self.phase(2, False)
+        self.runner.map_rescan = self.phase(8)
         self.runner._forced_move_enabled = Mock(return_value=True)
         self.runner._execute_fixed_patrol_scan = self.phase(12)
         self.runner.handle_after_auto_search = self.phase(9)
@@ -109,9 +111,28 @@ class FullRoundTimeTests(unittest.TestCase):
         self.assertEqual(stats.get_exp_per_hour(), round(312 * 2 * 3600 / 94, 2))
         self.runner.detect_and_record_sea_miles.assert_called_once()
         self.runner.map_rescan.assert_called_once()
-        self.runner._execute_fixed_patrol_scan.assert_called_once()
+        self.runner.clear_question_any_fleet.assert_called_once_with(rescan=False, skip_primary=True)
+        self.runner._execute_fixed_patrol_scan.assert_called_once_with(ExecuteFixedPatrolScan=True, radar_checked=True)
         self.runner.handle_after_auto_search.assert_called_once()
         self.assertFalse(hasattr(self.config, '_cl1_round_metrics'))
+
+    def test_radar_akashi_skips_map_and_patrol(self):
+        def find_akashi(runner):
+            self.assertIs(runner, self.runner)
+            self.runner._solved_map_event.add('is_akashi')
+            return True
+
+        self.runner.radar.predict_question.return_value = (0, -1)
+        self.runner.radar.predict_question.side_effect = None
+        self.enterContext(patch('module.os.map.OSMap.clear_question', side_effect=find_akashi))
+        self.runner.is_in_map = Mock(return_value=False)
+        with patch('module.os.tasks.hazard_leveling.record_cl1_akashi_encounter') as record:
+            self.run_once()
+            record.assert_called_once_with(self.config)
+        self.runner.map_rescan.assert_not_called()
+        self.runner._execute_fixed_patrol_scan.assert_not_called()
+        self.runner.clear_question_any_fleet.assert_not_called()
+        self.runner.handle_after_auto_search.assert_called_once()
 
     def test_search_counter_resets_do_not_lose_rounds_or_write_old_samples(self):
         def search():

@@ -20,10 +20,6 @@ from module.daemon.daemon_base import DaemonBase
 from module.exception import RequestHumanTakeover
 from module.logger import logger
 
-# 框架入口先加载 Device 并注册 pkg_resources 兼容层，随后才能加载 u2/adbutils。
-import uiautomator2 as u2
-
-
 def float2str(n, decimal=3):
     """将数值转换为带 's' 后缀的时间字符串。
 
@@ -48,7 +44,11 @@ class Benchmark(DaemonBase, CampaignUI):
     @cached_property
     def _u2_benchmark_client(self):
         """测速不经过设备 u2 属性的 keepalive 初始化，避免触发 agent 安装恢复。"""
+        from module.device.method.uiautomator_patches import PrivateAdbDevice, u2
+
         serial = self.device.serial
+        if getattr(self.device, 'modavd_instance', None):
+            return PrivateAdbDevice(self.device.adb_client, serial)
         if serial.startswith(('emulator-', '127.0.0.1:')):
             return u2.connect_usb(serial)
         return u2.connect(serial)
@@ -429,6 +429,8 @@ class Benchmark(DaemonBase, CampaignUI):
             click.append('nemu_ipc')
         if self.device.ldopengl_available():
             screenshot.append('ldopengl')
+        if self.device.modavd_available():
+            screenshot.append('modavd')
         if self.device.is_bluestacks_air:
             screenshot = [l for l in screenshot if 'DroidCast' not in l]
 
@@ -484,6 +486,8 @@ class Benchmark(DaemonBase, CampaignUI):
         # 仅在完整基准测试（get_test_methods）中展示成绩，由用户手动决定是否启用
         if self.device.ldopengl_available():
             screenshot.append('ldopengl')
+        if self.device.modavd_available():
+            screenshot.append('modavd')
         screenshot = tuple(screenshot)
 
         self.TEST_TOTAL = 3

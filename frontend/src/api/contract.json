@@ -316,6 +316,38 @@
       },
       "channel": "data"
     },
+    "config.replace": {
+      "mutates": true,
+      "params": {
+        "additionalProperties": false,
+        "description": "Explicitly replace an existing instance's JSON configuration.",
+        "properties": {
+          "instance": {
+            "maxLength": 64,
+            "minLength": 1,
+            "title": "Instance",
+            "type": "string"
+          },
+          "revision": {
+            "title": "Revision",
+            "type": "string"
+          },
+          "content": {
+            "maxLength": 2000000,
+            "minLength": 2,
+            "title": "Content",
+            "type": "string"
+          }
+        },
+        "required": [
+          "instance",
+          "revision",
+          "content"
+        ],
+        "title": "ConfigReplaceParams",
+        "type": "object"
+      }
+    },
     "config.patch": {
       "mutates": true,
       "params": {
@@ -3805,9 +3837,14 @@
       "mutates": false,
       "params": {
         "additionalProperties": false,
-        "description": "API 入参基础模型，禁止额外字段并启用严格类型校验。",
-        "properties": {},
-        "title": "Params",
+        "properties": {
+          "localOnly": {
+            "default": false,
+            "title": "Localonly",
+            "type": "boolean"
+          }
+        },
+        "title": "UpdateStatusParams",
         "type": "object"
       }
     },

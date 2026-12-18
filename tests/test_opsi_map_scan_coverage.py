@@ -3,7 +3,7 @@
 import unittest
 from contextlib import nullcontext
 from types import SimpleNamespace
-from unittest.mock import Mock, call, patch
+from unittest.mock import MagicMock, Mock, call, patch
 
 from module.exception import MapDetectionError
 from module.os.map import OSMap
@@ -47,12 +47,16 @@ class TestOSMapScanCoverage(unittest.TestCase):
         runner.device = Mock()
         runner.zone = SimpleNamespace(is_port=False)
         runner.radar = SimpleNamespace(predict_question=Mock(return_value=(-1, 0)))
-        runner.view = Mock()
+        fleet, target = Mock(), Mock()
+        fleet.predict_current_fleet.return_value = True
+        target.predict_current_fleet.return_value = False
+        runner.view = MagicMock()
+        runner.view.__iter__.return_value = [fleet, target]
         runner.view.select.return_value.count = 1
         order = []
         runner.handle_info_bar = Mock(side_effect=lambda: order.append('tip'))
         runner.update_os = Mock(side_effect=lambda: order.append('view'))
-        runner.convert_radar_to_local = Mock(return_value=SimpleNamespace())
+        runner.convert_radar_to_local = Mock(return_value=target)
         runner._should_skip_siren_research = Mock(return_value=False)
         runner._solved_map_event = set()
         runner.config = SimpleNamespace(
@@ -63,7 +67,11 @@ class TestOSMapScanCoverage(unittest.TestCase):
         runner.wait_until_walk_stable = Mock(return_value='akashi')
         self.assertTrue(OSMap.clear_question(runner))
         self.assertEqual(order, ['tip', 'view'])
-        runner.device.click.assert_called_once()
+        self.assertTrue(fleet.is_current_fleet)
+        self.assertFalse(target.is_current_fleet)
+        fleet.predict.assert_not_called()
+        target.predict.assert_called_once_with()
+        runner.device.click.assert_called_once_with(target)
         self.assertEqual(runner._solved_map_event, {'is_akashi'})
 
     def test_t13_has_nine_camera_targets(self):

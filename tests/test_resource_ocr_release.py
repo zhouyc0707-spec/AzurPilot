@@ -137,6 +137,7 @@ class TestResourceOcrRelease(unittest.TestCase):
         self.load_models()
         previous = {name: getattr(self.models, name) for name in ('ppocr_v6', 'azur_lane_jp')}
 
+        old_engines = {name: (adapter.model, adapter._det_model) for name, adapter in previous.items()}
         resource.release_resources()
         self.rec_factory.reset_mock()
         self.det_factory.reset_mock()
@@ -146,10 +147,16 @@ class TestResourceOcrRelease(unittest.TestCase):
                 self.assertIsNot(fresh, old)
                 self.assertIsNone(fresh.model)
                 self.assertIsNone(fresh._det_model)
+                self.assertIsNone(old.model)
+                self.assertIsNone(old._det_model)
+                self.assertTrue(all(engine.closed for engine in old_engines[name]))
                 fresh.init()
                 al_ocr._run_ocr_queued(fresh._ensure_det_loaded)
-                self.assertIsNot(fresh.model, old.model)
-                self.assertIsNot(fresh._det_model, old._det_model)
+                # 适配器只保存缓存键，重新载入后同键访问共享的新模型。
+                self.assertIs(old.model, fresh.model)
+                self.assertIs(old._det_model, fresh._det_model)
+                self.assertIsNot(fresh.model, old_engines[name][0])
+                self.assertIsNot(fresh._det_model, old_engines[name][1])
                 self.assertFalse(fresh.model.closed)
                 self.assertFalse(fresh._det_model.closed)
         self.assertEqual(self.rec_factory.call_count, 2)
@@ -164,6 +171,7 @@ class TestResourceOcrRelease(unittest.TestCase):
         self.rec_factory.reset_mock()
         self.det_factory.reset_mock()
 
+        previous_cn = before_properties['cnocr'].model
         for next_task in ('IslandFarm', 'IslandRestaurant', 'IslandRancher', 'IslandDailyOrder'):
             with self.subTest(next_task=next_task):
                 resource.release_resources(next_task=next_task)
@@ -176,7 +184,8 @@ class TestResourceOcrRelease(unittest.TestCase):
 
         resource.release_resources(next_task='Campaign')
         self.assertEqual(set(vars(self.models)), {'azur_lane'})
-        self.assertTrue(before_properties['cnocr'].model.closed)
+        self.assertTrue(previous_cn.closed)
+        self.assertIsNone(before_properties['cnocr'].model)
         resource.release_resources()
         self.assertEqual(vars(self.models), {})
         self.assertEqual(al_ocr._model_cache, {})

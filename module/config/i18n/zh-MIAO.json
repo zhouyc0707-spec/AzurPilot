@@ -655,6 +655,7 @@
       "DroidCast_raw": "DroidCast_raw喵",
       "nemu_ipc": "nemu_ipc喵",
       "ldopengl": "ldopengl喵",
+      "modavd": "ModAVD（共享内存）喵",
       "azurpilot_android": "AzurPilot Android 虚拟屏"
     },
     "ControlMethod": {
@@ -711,6 +712,7 @@
       "MuMuPlayer": "MuMu喵",
       "MuMuPlayerX": "MuMuX喵",
       "MuMuPlayer12": "MuMu12喵",
+      "ModAVD": "ModAVD喵",
       "MEmuPlayer": "逍遥喵",
       "BlueStacksAir": "BlueStacksAir喵",
       "MuMuPro": "MuMuPro喵",
@@ -722,7 +724,7 @@
     },
     "path": {
       "name": "模拟器安装路径",
-      "help": ""
+      "help": "ModAVD 可填安装目录或 ModAVD.exe 路径，序列号请填目标实例的 ADB 地址。"
     },
     "EnableRemoteSSH": {
       "name": "开启远程喵喵 SSH 管理",
@@ -1511,7 +1513,7 @@
     },
     "RetireMode": {
       "name": "退役模式选择",
-      "help": "强化材料不足退回一键退役喵。 (´・ω・`)",
+      "help": "强化材料不足退回一键退役喵。 (´・ω・`) 国服三油强化可能消耗备用旗舰，建议传统退役并核对稀有度。一键退役须先在游戏内设置范围，保留突破所需数量不能保全同名船。预览无法逐艘核实时停止。",
       "one_click_retire": "一键退役喵",
       "enhance": "强化喵",
       "old_retire": "传统退役喵"
@@ -1609,7 +1611,7 @@
     },
     "KeepCommonCV": {
       "name": "强化时保留白皮航母喵",
-      "help": "默认开启喵。捞钻任务启用时，按捞钻设置反选白皮航母材料；只剩 1 艘要保留的航母就跳过当前舰娘。关闭后不保留推荐材料里的白皮航母，直接正常强化喵。只影响强化材料，不改变退役或满船坞处理。"
+      "help": "默认开启喵。捞钻任务启用时，按捞钻设置反选白皮航母材料；只剩 1 艘要保留的航母就跳过当前舰娘。关闭后不保留推荐材料里的白皮航母，直接正常强化喵。只影响强化材料，不改变退役或满船坞处理。 国服三油另行核验素材，本开关不能保证保留全部同名舰。"
     }
   },
   "OldRetire": {
@@ -1748,6 +1750,7 @@
       "event_20260813_cn": "Depths of the Astrarium",
       "event_20260908_cn": "Tales of the Paranormal",
       "event_20261022_cn": "Tempesta and the Corridor of Fog",
+      "event_20261216_cn": "致我的主角喵",
       "raid_20200624": "Air Raid Drills with Essex Rerun",
       "raid_20210708": "Cross Wave rerun",
       "raid_20220127": "Mystery Investigation",
@@ -2367,14 +2370,19 @@
     },
     "CommonCV": {
       "name": "指定旗舰航母",
-      "help": "",
+      "help": "国服三油普通模式只选空闲、未编队且心情达标的 1 级普通航母。仅“按舰名搜索”会输入舰名，无需设常用；其他选项使用船坞筛选，“仅白鹰”会筛选白鹰阵营。强化可能消耗备用旗舰，建议使用传统退役。",
       "custom": "自定义喵",
       "any": "任意喵",
       "eagle": "仅白鹰喵",
       "langley": "兰利喵",
       "bogue": "博格喵",
       "ranger": "突击者喵",
-      "hermes": "竞技神喵"
+      "hermes": "竞技神喵",
+      "name_search": "按舰名搜索喵"
+    },
+    "FlagshipShipNames": {
+      "name": "旗舰舰名喵",
+      "help": "仅按舰名搜索时填写，每行一舰。国服三油支持博格、突击者、兰利、竞技神。其他任务或服务器按游戏显示名填写并先设常用。"
     },
     "CommonCVFilter": {
       "name": "自定义旗舰航母过滤器",
@@ -2396,7 +2404,12 @@
       "aulick_or_foote": "奥利克或富特喵",
       "cassin_or_downes": "卡辛或唐斯喵",
       "z20_or_z21": "Z20或Z21喵",
-      "DDG": "导驱喵"
+      "DDG": "导驱喵",
+      "name_search": "按舰名搜索喵"
+    },
+    "VanguardShipNames": {
+      "name": "前排舰名喵",
+      "help": "每行填写一个舰船名称，须与当前服务器游戏内显示名称一致。目标舰船需提前设为常用。"
     },
     "CommonDDFilter": {
       "name": "自定义前排过滤器",
@@ -2543,7 +2556,8 @@
       "event_20260625_cn": "Miracle by Midnight",
       "event_20260813_cn": "Depths of the Astrarium",
       "event_20260908_cn": "Tales of the Paranormal",
-      "event_20261022_cn": "Tempesta and the Corridor of Fog"
+      "event_20261022_cn": "Tempesta and the Corridor of Fog",
+      "event_20261216_cn": "致我的主角喵"
     },
     "PtLimit": {
       "name": "活动 PT 限制",

@@ -13,6 +13,7 @@ export interface Parameters {
   "instances.delete": { instance: string; revision: string }
   "config.get": { instance: string }
   "config.export": { instance: string }
+  "config.replace": { instance: string; revision: string; content: string }
   "config.patch": { instance: string; revision?: string | null; changes: Array<{ path: string; value: unknown; expected?: unknown }> }
   "fleetTraining.reset": { instance: string; revision: string }
   "overview.get": { instance: string }
@@ -76,7 +77,7 @@ export interface Parameters {
   "startup.set": { instance: string; enabled?: boolean | null; remember?: boolean | null }
   "accounts.status": { instance: string }
   "accounts.manage": { instance: string; action: "create" | "unlock" | "lock" | "list" | "capture" | "select" | "enable" | "password" | "delete" | "bind_tpm" | "unbind_tpm" | "bind_local" | "unbind_local"; password?: string; new_password?: string; label?: string; profile?: string; enabled?: boolean }
-  "updater.status": Record<string, never>
+  "updater.status": { localOnly?: boolean }
   "updater.commits": { offset?: number; limit?: number }
   "updater.fetch": Record<string, never>
   "updater.apply": Record<string, never>

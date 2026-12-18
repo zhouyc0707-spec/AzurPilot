@@ -12,6 +12,7 @@ from starlette.testclient import TestClient
 
 from module.api import lifecycle
 from module.api.app import create_app
+from module.persistence.database import close_all
 from module.runtime import startup_memory
 from module.runtime.setting import State
 from module.runtime.task_handler import TaskHandler
@@ -64,9 +65,41 @@ class StartupMemoryStoreTests(unittest.TestCase):
         startup_memory.record_running(['demo'])
         self.assertEqual(['demo'], startup_memory.startup_runs([], update_restart=True))
 
+    def test_update_from_older_webui_recovers_from_plan_after_memory_was_cleared(self):
+        startup_memory.set_startup_remember('demo', True)
+        startup_memory.set_startup_remember('stopped', True)
+        startup_memory.record_running([])
+        self.memory_file.with_name('reloadalas').write_text('demo\nother\n', encoding='utf-8')
+        self.assertEqual(['configured', 'demo'], startup_memory.startup_runs(
+            ['configured', 'stopped'], update_restart=True))
+
+    def test_empty_update_plan_does_not_restore_stale_memory(self):
+        startup_memory.set_startup_remember('demo', True)
+        startup_memory.record_running(['demo'])
+        self.memory_file.with_name('reloadalas').write_text('', encoding='utf-8')
+        self.assertEqual([], startup_memory.startup_runs(['demo'], update_restart=True))
+
     def test_update_restart_keeps_instances_without_memory(self):
         startup_memory.record_running([])
         self.assertEqual(['demo'], startup_memory.startup_runs(['demo'], update_restart=True))
+
+    def test_update_cleanup_remembers_instances_that_have_already_stopped(self):
+        startup_memory.set_startup_remember('running', True)
+        startup_memory.set_startup_remember('intentionally-stopped', True)
+        startup_memory.record_running(['intentionally-stopped'])
+        with (
+            patch.object(State, '_clearup', False),
+            patch.object(State, 'clearup'),
+            patch.object(lifecycle.task_handler, 'stop'),
+            patch.object(lifecycle, 'stop_ocr_server_process'),
+            patch.object(lifecycle.RemoteAccess, 'kill_ssh_process'),
+            patch.object(lifecycle.ProcessManager, 'running_instances', return_value=[]),
+        ):
+            self.assertTrue(lifecycle.clearup(running_before_update=['running', 'not-remembered']))
+        self.assertEqual(
+            ['configured', 'running'],
+            startup_memory.startup_runs(['configured', 'intentionally-stopped'], update_restart=True),
+        )
 
     def test_update_restart_mark_lives_in_cache(self):
         marker = self.root / 'cache' / startup_memory.UPDATE_RESTART_NAME
@@ -131,6 +164,8 @@ class StartupMemoryLifecycleTests(unittest.TestCase):
                 startup_memory.set_startup_remember('demo', remember)
             if update_restart:
                 startup_memory.mark_update_restart()
+            # 真实生命周期初始化了长连接，删除本次隔离目录前先释放它。
+            stack.callback(close_all, root / 'config')
             app = create_app(root=root, password='', mount_mcp=False)
             with TestClient(app) as client:
                 self.assertEqual(200, client.get('/healthz').status_code)

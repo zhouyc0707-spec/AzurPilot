@@ -85,7 +85,7 @@ class EntranceHarness:
         self.refresh_calls = []
         self._get_stage_name = Mock(side_effect=self._read_current_stage)
         for name in (
-            'handle_handover_conflict', 'handle_auto_search_continue', 'handle_retirement',
+            'handover_conflict_appear', 'handle_handover_conflict', 'handle_auto_search_continue', 'handle_retirement',
             'handle_use_data_key', 'handle_submarine_support_popup', 'handle_combat_low_emotion',
             'handle_urgent_commission', 'handle_2x_book_popup', 'handle_submarine_cost_popup',
             'handle_story_skip', 'handle_map_mode_switch', 'handle_in_map_with_enemy_searching',

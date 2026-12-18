@@ -1,4 +1,5 @@
 import {expect, test} from '@playwright/test'
+import {routeRpc} from './rpc-route'
 import type {LauncherStatus} from '../src/api/types'
 
 test('上游合入后旧版统计、顶栏快捷入口和新统计页同时可用', async ({page}, testInfo) => {
@@ -33,7 +34,7 @@ test('上游合入后旧版统计、顶栏快捷入口和新统计页同时可�
   expect(errors).toEqual([])
 })
 
-for (const theme of ['light', 'legacy-light']) {
+for (const theme of ['modern-light', 'legacy-light']) {
   test(`${theme} 上游内容搜索定位后保留模拟器管理定制`, async ({page}) => {
     const errors: string[] = []
     page.on('pageerror', error => errors.push(error.message))
@@ -43,7 +44,7 @@ for (const theme of ['light', 'legacy-light']) {
       localStorage.setItem('azurpilot.background', JSON.stringify({source: 'off'}))
     }, theme)
     await page.goto('/#/i/testpilot/overview')
-    await page.getByRole('button', {name: '展开任务搜索', exact: true}).click()
+    if (theme === 'legacy-light') await page.getByRole('button', {name: '展开任务搜索', exact: true}).click()
     await page.getByRole('textbox', {name: '搜索任务', exact: true}).fill('RestartIntervalHours')
     const hit = page.locator('.nav-search-hit').filter({hasText: 'EmulatorManagement.RestartIntervalHours'})
     await expect(hit).toHaveCount(1)
@@ -65,7 +66,7 @@ for (const theme of ['light', 'legacy-light']) {
       localStorage.setItem('azurpilot.background', JSON.stringify({source: 'off'}))
     }, theme)
     await page.goto('/#/i/testpilot/overview')
-    await page.getByRole('button', {name: '展开任务搜索', exact: true}).click()
+    if (theme === 'legacy-light') await page.getByRole('button', {name: '展开任务搜索', exact: true}).click()
     const search = page.getByRole('textbox', {name: '搜索任务', exact: true})
     await search.fill('模拟器管理')
     const hit = page.locator('.nav-search-hit').filter({
@@ -83,9 +84,16 @@ for (const theme of ['light', 'legacy-light']) {
     await expect(page.getByTestId('emulator-uptime')).toBeVisible()
     await group.screenshot({path: testInfo.outputPath(`search-group-${theme}.png`)})
     await search.fill('')
-    await page.locator('.task-group-button').filter({hasText: '系统'}).click()
-    await expect(page.locator('body > .task-submenu-flyout')).toBeVisible()
-    await expect(page.locator('.task-nav .task-submenu-list')).toHaveCount(0)
+    const system = page.locator('.task-group-button').filter({hasText: '系统'})
+    if (theme === 'legacy-light') {
+      await system.click()
+      await expect(page.locator('body > .task-submenu-flyout')).toBeVisible()
+      await expect(page.locator('.task-nav .task-submenu-list')).toHaveCount(0)
+    } else {
+      await expect(system).toHaveAttribute('aria-expanded', 'true')
+      await expect(page.locator('.task-nav .task-submenu-list.expanded')).toBeVisible()
+      await expect(page.locator('body > .task-submenu-flyout')).toHaveCount(0)
+    }
     expect(errors).toEqual([])
   })
 
@@ -106,7 +114,7 @@ for (const theme of ['light', 'legacy-light']) {
         result: {supported: true, enabled}}] : [],
     })
     // 模拟当前浏览器 RPC 契约；启动器命令不转发到后端，避免修改主机开机自启动。
-    await page.routeWebSocket('**/api/v1/ws', socket => {
+    await routeRpc(page, socket => {
       const server = socket.connectToServer()
       socket.onMessage(raw => {
         const request = JSON.parse(String(raw))

@@ -182,6 +182,8 @@ worker 是 spawn 的全新解释器：初始化文件日志（`log/{配置名}.t
 
 ### 状态合成（state 属性）
 
+`RuntimeService._display_snapshot()` 让实例列表、总览与模拟器状态共享一次完整读取。实例锁忙时使用上次的状态、运行任务、单次执行状态、停止标记和启动入口，下一次成功读取后再刷新。更新前只记录常规运行实例，单次任务不转成常驻调度。
+
 `state` 整轮持有 lifecycle lock，避免把旧句柄的退出码用于新轮事件：先看测试覆盖（`_state_override`），再 `alive` → 1（运行中）；退出后按 `exit_result` 与 `exitcode` 合成——`MANUAL_STOP` → 2、非零退出码 → 3、`UPDATE` → 4、`FINISHED` → 2；从未启动的实例默认 2；**有 run_id 但缺失最终结果的退出一律 3（异常）**。前端看到的 `running/stopped/error/updating` 四态即此映射（`runtime_service.STATES`）。
 
 #### 后端退出状态与合成决策表

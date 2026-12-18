@@ -655,6 +655,7 @@
       "DroidCast_raw": "DroidCast_raw",
       "nemu_ipc": "nemu_ipc",
       "ldopengl": "ldopengl",
+      "modavd": "ModAVD (shared memory)",
       "azurpilot_android": "AzurPilot Android virtual display"
     },
     "ControlMethod": {
@@ -711,6 +712,7 @@
       "MuMuPlayer": "MuMu Player",
       "MuMuPlayerX": "MuMu Player X",
       "MuMuPlayer12": "MuMu Player 12",
+      "ModAVD": "ModAVD",
       "MEmuPlayer": "MEmu Player",
       "BlueStacksAir": "BlueStacks Air",
       "MuMuPro": "MuMu Pro",
@@ -722,7 +724,7 @@
     },
     "path": {
       "name": "Emulator installation path",
-      "help": ""
+      "help": "For ModAVD, enter the installation folder or the path to ModAVD.exe. Use the ADB address of the target instance as the serial."
     },
     "EnableRemoteSSH": {
       "name": "Enable remote SSH management",
@@ -1511,7 +1513,7 @@
     },
     "RetireMode": {
       "name": "Select retirement mode",
-      "help": "If you choose to enhance, you will fall back to one-click retirement when the enhancement materials are insufficient.",
+      "help": "Insufficient materials trigger one-click retirement. CN Three Oil enhancement can consume reserves. Prefer manual retirement and check rarities. Configure quick retirement in game. Keeping limit break copies does not protect every duplicate. Unverified previews stop retirement.",
       "one_click_retire": "Retire with one click",
       "enhance": "Enhance",
       "old_retire": "Traditional retirement"
@@ -1609,7 +1611,7 @@
     },
     "KeepCommonCV": {
       "name": "Preserve Common carriers during enhancement",
-      "help": "Enabled by default. When Gems Farming is enabled, deselect Common carriers according to its carrier settings; skip the current ship if the only material is a carrier to preserve. Disable to use all recommended materials, including Common carriers, for normal enhancement. Retirement and full-dock handling are unchanged."
+      "help": "Enabled by default. When Gems Farming is enabled, deselect Common carriers according to its carrier settings; skip the current ship if the only material is a carrier to preserve. Disable to use all recommended materials, including Common carriers, for normal enhancement. Retirement and full-dock handling are unchanged. CN Three Oil checks materials separately. This option cannot guarantee keeping all duplicates."
     }
   },
   "OldRetire": {
@@ -1748,6 +1750,7 @@
       "event_20260813_cn": "Depths of the Astrarium",
       "event_20260908_cn": "Tales of the Paranormal",
       "event_20261022_cn": "Tempesta and the Corridor of Fog",
+      "event_20261216_cn": "To You My Hero",
       "raid_20200624": "Air Raid Drills with Essex Rerun",
       "raid_20210708": "Cross Wave rerun",
       "raid_20220127": "Mystery Investigation",
@@ -2367,14 +2370,19 @@
     },
     "CommonCV": {
       "name": "Designated flagship carrier",
-      "help": "",
+      "help": "On CN, normal Three Oil selects idle, unassigned, common Lv. 1 carriers with sufficient morale. Only Ship Name Search enters a name and it does not require favorites. Other options use dock filters; Eagle Union Only applies the faction filter. Enhancement may consume reserves. Use manual retirement.",
       "custom": "Custom",
       "any": "Any",
       "eagle": "Eagle Union only",
       "langley": "Langley",
       "bogue": "Bogue",
       "ranger": "Ranger",
-      "hermes": "Hermes"
+      "hermes": "Hermes",
+      "name_search": "Search by ship name"
+    },
+    "FlagshipShipNames": {
+      "name": "Flagship ship names",
+      "help": "For name search only, one per line. CN Three Oil supports bogue, ranger, langley and hermes. Elsewhere use exact in-game names and mark ships as Favorites first."
     },
     "CommonCVFilter": {
       "name": "Custom flagship carrier filter",
@@ -2396,7 +2404,12 @@
       "aulick_or_foote": "Aulick or Foote",
       "cassin_or_downes": "Cassin or Downes",
       "z20_or_z21": "Z20 or Z21",
-      "DDG": "Guided-missile Destroyer"
+      "DDG": "Guided-missile Destroyer",
+      "name_search": "Search by ship name"
+    },
+    "VanguardShipNames": {
+      "name": "Vanguard ship names",
+      "help": "One ship name per line, using the exact in-game name for this server. Add target ships to Favorites first."
     },
     "CommonDDFilter": {
       "name": "Custom front row filter",
@@ -2543,7 +2556,8 @@
       "event_20260625_cn": "Miracle by Midnight",
       "event_20260813_cn": "Depths of the Astrarium",
       "event_20260908_cn": "Tales of the Paranormal",
-      "event_20261022_cn": "Tempesta and the Corridor of Fog"
+      "event_20261022_cn": "Tempesta and the Corridor of Fog",
+      "event_20261216_cn": "To You My Hero"
     },
     "PtLimit": {
       "name": "Stop when event PT reaches X",

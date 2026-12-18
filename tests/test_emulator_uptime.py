@@ -160,6 +160,7 @@ class TestForceScheduledUptime(unittest.TestCase):
         )
 
     def test_threshold_is_based_on_system_uptime_and_stop_is_not_repeated(self):
+        self.platform.return_value.emulator_stop.return_value = True
         self.run_checks(2)
 
         self.platform.return_value.emulator_stop.assert_called_once_with()

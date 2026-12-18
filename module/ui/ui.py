@@ -89,7 +89,7 @@ class UI(InfoHandler):
             if page == page_tactical:
                 if self.appear(TACTICAL_CHECK_2, offset=offset, interval=interval):
                     return True
-        return self.appear(page.check_button, offset=offset, interval=interval)
+        return self.appear(page.check_button, offset=offset, interval=interval, page_check=True)
 
     def is_in_main(self, offset=(30, 30), interval=0):
         """检测当前是否处于游戏主界面（支持传统主题与白色主题）。
@@ -404,6 +404,7 @@ class UI(InfoHandler):
         navigation_retry_area = None
         navigation_retry_used = set()
         island_entry_diagnostic = IslandEntryDiagnostic()
+        previous_check = None
         while 1:
             GOTO_MAIN.clear_offset()
             if skip_first_screenshot:
@@ -411,6 +412,7 @@ class UI(InfoHandler):
             else:
                 self.device.screenshot()
 
+            check, previous_check = previous_check, None
             # 提示仍可见时，不能识别其背后的目标页或点击生活区入口。
             tips_button = self.game_tips_appear() if dorm_entry_navigation else None
             # 到达目标页面
@@ -479,6 +481,12 @@ class UI(InfoHandler):
                 navigation_retry_confirm.clear()
                 navigation_retry_area = None
 
+            # 点击后的第一帧可能仍是原页面。仅跳过这一帧的全量匹配，
+            # 下一帧即恢复页面和弹窗检查，避免遮挡或点击未生效时一直等待。
+            if (check is not None and tips_button is None and not guild_popup_visible
+                    and navigation_retry_page is None and self.appear(check, offset=offset, page_check=True)):
+                continue
+
             # 其他页面：按 A* 路径点击导航
             clicked = False
             for page in Page.iter_pages():
@@ -521,7 +529,7 @@ class UI(InfoHandler):
                         navigation_retry_used.add(page.check_button.name)
                         navigation_retry_page = None
                         logger.info(f'[UI] 源页入口持续就绪，提前重试: {page} -> {page.parent}')
-                if self.appear(page.check_button, offset=offset, interval=5):
+                if self.appear(page.check_button, offset=offset, interval=5, page_check=True):
                     if progress_timeout is not None:
                         record_progress(page)
                     logger.info(f'[UI] 页面切换: {page} -> {page.parent}')
@@ -544,6 +552,7 @@ class UI(InfoHandler):
                             and page.check_button.name not in navigation_retry_used):
                         navigation_retry_page = page
                         navigation_retry_confirm = Timer(2, count=2)
+                    previous_check = page.check_button
                     clicked = True
                     break
             if clicked:

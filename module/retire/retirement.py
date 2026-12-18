@@ -7,6 +7,7 @@
 """
 
 import re
+from copy import copy
 
 from module.base.button import Button, ButtonGrid
 from module.base.filter import Filter
@@ -28,6 +29,8 @@ from module.retire.assets import (
 from module.retire.enhancement import Enhancement
 from module.retire.scanner import ShipScanner
 from module.retire.setting import QuickRetireSettingHandler
+from module.storage.assets import DISASSEMBLE_CANCEL
+from module.ui.assets import BACK_ARROW
 from module.ui.scroll import Scroll
 
 CARD_GRIDS = ButtonGrid(
@@ -158,6 +161,10 @@ class Retirement(Enhancement, QuickRetireSettingHandler):
             out: IN_RETIREMENT_CHECK
         """
         logger.info('[退役-确认] 退役确认')
+        from module.retire.flagship_names import three_oil
+        selected_name = getattr(self, '_three_oil_selected_cv_name', None)
+        self._retirement_common_cv_target = (
+            selected_name if selected_name and three_oil(self.config) else None)
         executed = False
         for button in [SHIP_CONFIRM, SHIP_CONFIRM_2, EQUIP_CONFIRM, EQUIP_CONFIRM_2, GET_ITEMS_1, SR_SSR_CONFIRM]:
             self.interval_clear(button)
@@ -178,6 +185,7 @@ class Retirement(Enhancement, QuickRetireSettingHandler):
             # 必须点完才能退出，否则弹窗残留导致后续流程卡死（#838 #418）
             if self.appear(IN_RETIREMENT_CHECK, offset=(20, 20)) \
                     and not self.appear(EQUIP_CONFIRM, offset=(30, 30)) \
+                    and not self.appear(EQUIP_CONFIRM_2, offset=(30, 30)) \
                     and not self.appear(GET_ITEMS_1, offset=(30, 30)):
                 if executed:
                     break
@@ -248,11 +256,38 @@ class Retirement(Enhancement, QuickRetireSettingHandler):
 
         通过 ui_back 逐级返回，直到 IN_RETIREMENT_CHECK 和 DOCK_CHECK 均消失。
         """
-        def check_func():
-            return not self.appear(IN_RETIREMENT_CHECK, offset=(20, 20)) \
-                   and not self.appear(DOCK_CHECK, offset=(20, 20))
+        # The CN dismantle dialog may arrive just after the rewards are closed or
+        # just after the back click. Reuse the cancel text template, search only
+        # near the verified position, and never confirm from the navigation loop.
+        cancel = copy(DISASSEMBLE_CANCEL)
+        cancel_timer = Timer(2)
+        cancel_visible = False
+        still_in_dock = False
 
-        self.ui_back(check_button=check_func, skip_first_screenshot=True)
+        def check_func():
+            nonlocal cancel_visible, still_in_dock
+            cancel_visible = (
+                self.config.SERVER == 'cn'
+                and self.appear(EQUIP_CONFIRM, offset=(30, 30))
+                and cancel.match_luma(self.device.image, offset=(-104, -82, -76, -62), similarity=0.95)
+            )
+            still_in_dock = self.appear(IN_RETIREMENT_CHECK, offset=(20, 20)) \
+                or self.appear(DOCK_CHECK, offset=(20, 20))
+            return not cancel_visible and not still_in_dock
+
+        def can_go_back():
+            return still_in_dock and not cancel_visible and self.appear(BACK_ARROW, offset=(30, 30))
+
+        def close_dismantle_popup():
+            if cancel_visible and cancel_timer.reached():
+                logger.info('[退役-确认] 返回时取消残留的装备拆解弹窗')
+                self.device.click(cancel)
+                cancel_timer.reset()
+                return True
+            return False
+
+        self.ui_back(check_button=check_func, appear_button=can_go_back,
+                     additional=close_dismantle_popup, skip_first_screenshot=True)
 
     @property
     def _retire_rarity(self):
@@ -748,8 +783,18 @@ class Retirement(Enhancement, QuickRetireSettingHandler):
             Button | None: 匹配到的航母按钮，未找到返回 None。
         """
         preset = self.config.GemsFarming_CommonCV
-        if preset in ['custom', 'any', 'eagle']:
-            filter_string = self.config.GemsFarming_CommonCVFilter if preset == 'custom' else self.config.COMMON_CV_FILTER
+        if getattr(self, '_retirement_common_cv_target', None):
+            from module.retire.flagship_names import CV_NAMES
+            filter_string = next(key for key, name in CV_NAMES.items()
+                                 if name == self._retirement_common_cv_target)
+            preset = 'custom'
+        elif preset == 'name_search':
+            from module.retire.flagship_names import CV_NAMES, flagship_names
+            by_name = {name: key for key, name in CV_NAMES.items()}
+            filter_string = ' > '.join(by_name[name] for name in flagship_names(self.config))
+        if preset in ['custom', 'any', 'eagle', 'name_search']:
+            if preset != 'name_search' and not getattr(self, '_retirement_common_cv_target', None):
+                filter_string = self.config.GemsFarming_CommonCVFilter if preset == 'custom' else self.config.COMMON_CV_FILTER
             common_cv = self.get_common_ship_filter(filter_string, ship_type='cv', output=False)
             if self.config.GemsFarming_CommonCV == 'eagle' and 'hermes' in common_cv:
                 common_cv.remove('hermes')
@@ -839,6 +884,8 @@ class Retirement(Enhancement, QuickRetireSettingHandler):
         在退役确认界面中保留一艘普通航母，将其从退役列表中移除。
 
         通过滚动查找并选中一艘普通航母，避免 GemsFarming 全部退役。
+        退役页没有逐卡选中状态或稳定实例 ID；即使目标名已限定，也只保留一艘，
+        不尝试在卡位变化后推断同名卡片身份。
         """
         logger.info('保留一艘通用航母')
         button = self.retirement_get_common_rarity_cv()

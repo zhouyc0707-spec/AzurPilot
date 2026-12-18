@@ -95,6 +95,8 @@ AUTO-MAS 一类外部调度器把 AzurPilot 当黑箱驱动，只用以下四个
 
 ## 5. 核心组件
 
+作战档案入口无法定位时捕获 `WarArchivesEntranceNotFoundError`，将任务延后 30 分钟，避免重启。`FleetRotationBlocked` 进入舰队异常留证流程，返回 `fleet_rotation_blocked`，调度器中止等待人工核对。执行一次也会报告错误。已确认的计划重启仍单独处理，不计为任务故障。
+
 ### AzurLaneAutoScript
 
 调度器本体。任务执行与失败计数主要由主线程维护；运行监护、日报与模拟器启停辅助线程另有生命周期和共享状态，不能将整个实例视为单线程对象。修改跨线程状态时需核对第 12 节的事件、读写边界与启停互斥机制。

@@ -71,6 +71,8 @@ class FarmingEventStopTests(unittest.TestCase):
         runner = GemsFarming(config=campaign.config, device=campaign.device)
         runner.campaign = campaign
         runner.stage = 'c2'
+        runner.folder = 'event_20241219_cn'
+        campaign.map_is_hard_mode = True
         # 本例只验证 PT 达限停止，不依赖模板活动目录或历史关卡解析规则。
         runner.handle_stage_name = Mock(return_value=('c2', 'event_20241219_cn'))
         runner.load_campaign = Mock()
@@ -278,6 +280,29 @@ class FarmingEventStopTests(unittest.TestCase):
                 self.assertFalse(runner.campaign.event_pt_limit_triggered())
                 self.assertFalse(runner.campaign.event_time_limit_triggered())
                 runner.campaign.get_event_pt.assert_not_called()
+
+    def test_handover_event_stage_stops_when_event_unavailable_but_preserves_main_and_archives(self):
+        for stage, event, should_disable in (
+            ('T3', 'event_20261022_cn', True),
+            ('12-4', 'event_20261022_cn', False),
+            ('D3', 'war_archives_20230817_cn', False),
+        ):
+            with self.subTest(stage=stage, event=event):
+                campaign = self.make_campaign(command='OperationHandover')
+                campaign.config.data['OperationHandover']['Campaign'].update(Name=stage, Event=event)
+                campaign.config.data['OperationHandover']['Scheduler']['Enable'] = True
+                campaign.config.override(Campaign_Name=stage, Campaign_Event=event)
+                campaign.config.modified.clear()
+                campaign.appear = Mock(return_value=True)
+                campaign.config.task_stop = Mock(side_effect=TaskEnd)
+                with self.assertRaises(TaskEnd):
+                    campaign.is_event_entrance_available()
+                if should_disable:
+                    self.assertIs(campaign.config.modified.get('OperationHandover.Scheduler.Enable'), False)
+                    self.assertNotIn('OperationHandover.Campaign.Name', campaign.config.modified)
+                    self.assertNotIn('OperationHandover.Campaign.Event', campaign.config.modified)
+                else:
+                    self.assertFalse(any(key.startswith('OperationHandover.') for key in campaign.config.modified))
 
 
 if __name__ == '__main__':

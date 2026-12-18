@@ -3,7 +3,7 @@
 import unittest
 from unittest.mock import Mock, patch
 
-from module.campaign.campaign_event import CampaignEvent
+from module.campaign.campaign_ui import CampaignUI
 from module.campaign.gems_farming import GemsFarming
 from module.campaign.run import CampaignRun
 from module.config.utils import DEFAULT_TIME
@@ -21,9 +21,11 @@ class CampaignPtContinueTests(unittest.TestCase):
         config.modified.clear()
         runner_type = GemsFarming if task in ('ThreeOilLowCost', 'GemsFarming') else CampaignRun
         runner = runner_type(config=config, device=Mock())
-        campaign = CampaignEvent(config=config, device=runner.device)
+        campaign = CampaignUI(config=config, device=runner.device)
         runner.campaign = campaign
         runner.stage = stage.lower()
+        runner.folder = 'campaign_main' if stage[0].isdigit() else 'event_20260908_cn'
+        campaign.map_is_hard_mode = runner.stage.startswith('c')
         runner.load_campaign = Mock()
         runner.ui_page_appear = Mock(return_value=False)
         runner.disable_raid_on_event = Mock()

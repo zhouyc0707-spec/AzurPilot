@@ -290,7 +290,21 @@ for (const theme of ['legacy-light', 'light']) {
   })
 
   test(`${theme} 待完成清单切换页面与回主页重建后恢复滚动位置`, async ({page}, testInfo) => {
+    // 重建时人为延迟公告回复，避免恰好先收到公告掩盖滚动位置被截断的问题。
+    let holdSync = false
+    let resumeSync: (() => void) | undefined
+    await routeRpc(page, socket => {
+      const server = socket.connectToServer()
+      socket.onMessage(message => {
+        if (holdSync && JSON.parse(message).method === 'skinCollection.updates') {
+          resumeSync = () => server.send(message)
+        } else server.send(message)
+      })
+      server.onMessage(message => socket.send(message))
+    })
     const errors = await prepareScrollCollection(page, theme)
+    const status = page.getByTestId('collection-sync-status')
+    await expect(status).not.toBeEmpty()
     await scrollArchive(page)
     const frame = tracker(page)
     await frame.locator('#tab-incomplete').click()
@@ -308,11 +322,19 @@ for (const theme of ['legacy-light', 'light']) {
     await expectScrollRestored(page, before)
 
     // 通过主页真正卸载实例 iframe，再返回，验证 sessionStorage 恢复路径。
+    holdSync = true
     await page.locator('.brand-title').first().click()
     await expect(page).toHaveURL(theme.startsWith('legacy') ? /#\/$/ : /#\/settings$/)
     await expect(page.locator('iframe[title="换装收藏统计"]')).toHaveCount(0)
     await page.evaluate(() => { location.hash = '#/i/demo-main/skin-collection' })
     await expect(frame.locator('#stat-characters')).toHaveText(String(scrollCharacters.length))
+    await expect.poll(() => Boolean(resumeSync)).toBe(true)
+    await settleCollectionLayout(page)
+    await expectScrollRestored(page, before)
+    holdSync = false
+    resumeSync!()
+    await expect(status).not.toBeEmpty()
+    await settleCollectionLayout(page)
     await expectScrollRestored(page, before)
     expect(errors).toEqual([])
   })

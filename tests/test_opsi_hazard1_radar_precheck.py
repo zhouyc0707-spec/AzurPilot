@@ -47,6 +47,7 @@ class TestHazard1RadarPrecheck(unittest.TestCase):
         self.runner.fleet_set = Mock(side_effect=self.fleet_set)
         self.runner.map_rescan = Mock(side_effect=self.map_rescan)
         self.runner._forced_move_enabled = Mock(return_value=True)
+        self.runner.clear_question_any_fleet = Mock(return_value=False)
         self.runner._execute_fixed_patrol_scan = Mock(
             side_effect=lambda **kwargs: self.observe_marker('forced_scan')
         )
@@ -122,7 +123,7 @@ class TestHazard1RadarPrecheck(unittest.TestCase):
                 self.assertLess(self.actions.index('radar'), self.actions.index('map_rescan'))
                 if enabled:
                     self.runner._execute_fixed_patrol_scan.assert_called_once_with(
-                        ExecuteFixedPatrolScan=True
+                        ExecuteFixedPatrolScan=True, radar_checked=True
                     )
                 else:
                     self.runner._execute_fixed_patrol_scan.assert_not_called()
@@ -162,7 +163,7 @@ class TestHazard1RadarPrecheck(unittest.TestCase):
         self.question = (0, -1)
         self.run_battle()
         self.runner.map_rescan.assert_called_once_with()
-        self.runner._execute_fixed_patrol_scan.assert_called_once_with(ExecuteFixedPatrolScan=True)
+        self.runner._execute_fixed_patrol_scan.assert_called_once_with(ExecuteFixedPatrolScan=True, radar_checked=True)
         self.assertLess(self.actions.index('map_rescan'), self.actions.index('forced_scan'))
 
     def test_precheck_uses_fresh_frame_of_configured_primary_and_resets_events(self):
@@ -231,11 +232,19 @@ class TestHazard1RadarPrecheck(unittest.TestCase):
     def test_actual_mro_fallback_does_not_reenter_multifleet_clear(self):
         """实际组合类的强制兜底外层遍历后，只清当前队，不重新从主队遍历。"""
         self.questions_by_fleet = {2: (0, -1)}
-        self.runner._execute_fixed_patrol_scan.side_effect = lambda **kwargs: OSMap.clear_question_any_fleet(self.runner)
+        self.runner.clear_question_any_fleet.side_effect = lambda **kwargs: OSMap.clear_question_any_fleet(self.runner, **kwargs)
         self.run_battle()
         self.assertEqual(self.runner.fleet_set.call_args_list,
                          [unittest.mock.call(fleet) for fleet in (1, 2, 3, 4)])
         self.primary_clear.assert_called_once_with(self.runner, drop=None)
+
+    def test_other_fleet_hit_returns_to_primary_without_patrol(self):
+        self.runner.config.OpsiFleet_Fleet = 3
+        self.runner.clear_question_any_fleet.return_value = True
+        self.run_battle()
+        self.runner.clear_question_any_fleet.assert_called_once_with(rescan=False, skip_primary=True)
+        self.assertEqual(self.runner.fleet_set.call_args_list, [unittest.mock.call(3), unittest.mock.call(3)])
+        self.runner._execute_fixed_patrol_scan.assert_not_called()
 
     def test_failed_primary_unreachable_evidence_survives_low_ap_fallback(self):
         """主队看到但到不了的线索不能被其余队补查清空，低行动力也执行挪队。"""
@@ -244,7 +253,7 @@ class TestHazard1RadarPrecheck(unittest.TestCase):
         self.runner.config.task = SimpleNamespace(command='OpsiHazard1Leveling')
         self.runner.map = SimpleNamespace(grids=[object()])
         self.runner.map_init = Mock()
-        self.runner.clear_question_any_fleet = lambda: OSMap.clear_question_any_fleet(self.runner)
+        self.runner.clear_question_any_fleet.side_effect = lambda **kwargs: OSMap.clear_question_any_fleet(self.runner, **kwargs)
         self.runner._read_current_action_point = Mock(return_value=0)
         self.runner._move_fleets_and_rescan = Mock(return_value=False)
         self.runner._execute_fixed_patrol_scan.side_effect = lambda **kwargs: OSMap._execute_fixed_patrol_scan(self.runner, **kwargs)

@@ -145,19 +145,62 @@ class UpdateServiceTest(unittest.TestCase):
                     Router(None, None).dispatch(method, {})
                 self.assertEqual(error.exception.code, 'READ_ONLY')
 
-    def test_android_runtime_uses_manifest_and_rejects_git_actions(self):
+    @patch.dict(os.environ, {'AZURPILOT_ANDROID': '1'})
+    def test_local_poll_during_stalled_probe_and_after_restart(self):
+        self.updater.MirrorChyan = True
+        client = self.updater.mirrorchyan_client = Mock()
+        entered, release = threading.Event(), threading.Event()
+
+        def stalled():
+            entered.set()
+            release.wait(5)
+            return 'behind'
+
+        client.get_status.side_effect = stalled
+        probe = threading.Thread(target=self.service.status)
+        probe.start()
+        try:
+            self.assertTrue(entered.wait(2))
+            with self.assertRaises(ApiError):
+                self.service.status()
+            self.assertFalse(self.service.status(local_only=True)['busy'])
+            self.service.operation = 'apply'
+            self.assertTrue(self.service.status(local_only=True)['busy'])
+            (self.root / 'BUILD_MANIFEST').write_text('{"azurpilot_commit":"new"}')
+            restarted = UpdateService(self.root, self.updater)
+            self.assertEqual('new', restarted.status(local_only=True)['localHead'])
+            client.get_status.assert_called_once()
+        finally:
+            release.set()
+            probe.join(2)
+
+    def test_android_stalled_fetch_never_resets(self):
+        from deploy.config import ExecutionError
+        from module.runtime.updater import Updater
+
+        fake = Mock(git='git')
+        with patch('module.runtime.updater.subprocess.run',
+                   side_effect=subprocess.TimeoutExpired('git', 90)) as run:
+            with self.assertRaises(ExecutionError):
+                Updater._android_shallow_reset(fake, 'https://example.invalid/repo', 'dev')
+        self.assertEqual(run.call_args.kwargs['timeout'], 90)
+        self.assertEqual(fake.execute.call_count, 1)
+        self.assertNotIn('reset', fake.execute.call_args.args[0])
+
+    def test_android_runtime_uses_manifest_status(self):
         (self.root / 'BUILD_MANIFEST').write_text(
             '{"azurpilot_commit": "android-commit"}', encoding='utf-8')
+        self.updater.Repository = 'origin'
+        self.updater.MirrorChyan = False
         with patch.dict(os.environ, {'AZURPILOT_ANDROID': '1'}):
             status = self.service.status()
-            self.assertTrue(status['managedByAndroid'])
-            self.assertEqual(status['state'], 'android')
+            self.assertFalse(status['managedByAndroid'])
             self.assertEqual(status['localHead'], 'android-commit')
+            self.assertIn(status['state'], ('idle', 'busy'))
             self.assertFalse(status['canApply'])
             self.assertEqual(self.service.commits()['entries'], [])
-            with self.assertRaises(ApiError) as error:
-                self.service.start('fetch')
-            self.assertEqual(error.exception.code, 'UPDATE_MANAGED_BY_ANDROID')
+            with patch('module.api.update_service.Thread'):
+                self.assertTrue(self.service.start('fetch')['accepted'])
 
 
 if __name__ == '__main__':

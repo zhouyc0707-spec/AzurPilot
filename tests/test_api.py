@@ -76,6 +76,88 @@ class ConfigApiTests(unittest.TestCase):
         self.assertIn('shared', names)
         self.assertNotIn('link', names)
 
+    def test_replacing_config_backs_up_exact_file_and_preserves_local_identity(self):
+        from module.runtime.game_data import INSTANCE_FIELD
+
+        path = self.configs.path('testpilot')
+        original = self.configs.read_json(path)
+        original[INSTANCE_FIELD] = {'id': 'local'}
+        path.write_text(json.dumps(original), encoding='utf-8')
+        raw = path.read_bytes()
+        revision = self.configs.get('testpilot')['revision']
+        incoming = {
+            'Alas': {'Emulator': {'Serial': '127.0.0.1:16501'}},
+            'Daily': {'Scheduler': {'Enable': True, 'NextRun': '2027-01-01 10:00:00'}},
+            INSTANCE_FIELD: {'id': 'foreign'},
+            '_schedulerProgram': {'mode': 'takeover'},
+        }
+        result = self.configs.replace('testpilot', revision, json.dumps(incoming))
+        replaced = self.configs.read_json(path)
+        self.assertEqual(replaced['Alas'], incoming['Alas'])
+        self.assertEqual(replaced['Daily'], incoming['Daily'])
+        self.assertEqual(replaced[INSTANCE_FIELD], original[INSTANCE_FIELD])
+        self.assertNotIn('_schedulerProgram', replaced)
+        self.assertEqual((self.configs.directory / result['backup']).read_bytes(), raw)
+        self.assertEqual(self.configs.names(), ['testpilot'])
+
+    def test_replace_rejects_stale_or_invalid_config_before_creating_backup(self):
+        path = self.configs.path('testpilot')
+        raw = path.read_bytes()
+        revision = self.configs.get('testpilot')['revision']
+        valid = '{"Alas":{"Emulator":{"Serial":"new"}}}'
+        for expected, supplied_revision, content in [
+            ('INVALID_PARAMS', revision, 'not JSON'),
+            ('INVALID_PARAMS', revision, '{"Alas":{}}'),
+            ('INVALID_PARAMS', revision, '{"Alas":{"Emulator":{"invalid":NaN}}}'),
+            ('CONFLICT', 'stale', valid),
+        ]:
+            with self.subTest(expected=expected, content=content), self.assertRaises(ApiError) as error:
+                self.configs.replace('testpilot', supplied_revision, content)
+            self.assertEqual(error.exception.code, expected)
+        self.assertEqual(path.read_bytes(), raw)
+        self.assertFalse((self.configs.directory / 'backup').exists())
+
+    def test_same_name_import_still_does_not_replace_instance(self):
+        path = self.configs.path('testpilot')
+        raw = path.read_bytes()
+        content = '{"Alas":{"Emulator":{"Serial":"new"}}}'
+        self.configs.save_import('testpilot', content)
+        with self.assertRaises(ApiError) as error:
+            self.configs.create('testpilot', import_file='testpilot')
+        self.assertEqual(error.exception.code, 'ALREADY_EXISTS')
+        self.assertEqual(path.read_bytes(), raw)
+        self.assertEqual(self.configs.read_import('testpilot'), json.loads(content))
+
+    def test_replacement_write_is_not_attempted_if_backup_cannot_be_written(self):
+        path = self.configs.path('testpilot')
+        raw = path.read_bytes()
+        revision = self.configs.get('testpilot')['revision']
+        (self.configs.directory / 'backup').write_text('not a directory', encoding='utf-8')
+        with patch('module.api.config_service.atomic_write') as write, self.assertRaises(OSError):
+            self.configs.replace('testpilot', revision, '{"Alas":{"Emulator":{}}}')
+        write.assert_not_called()
+        self.assertEqual(path.read_bytes(), raw)
+
+    def test_replacement_preserves_newer_saved_config_on_revision_conflict(self):
+        path = self.configs.path('testpilot')
+        revision = self.configs.get('testpilot')['revision']
+        newer = b'{"Alas":{"Emulator":{"Serial":"newer"}}}'
+        path.write_bytes(newer)
+        with self.assertRaises(ApiError) as error:
+            self.configs.replace('testpilot', revision, '{"Alas":{"Emulator":{"Serial":"import"}}}')
+        self.assertEqual(error.exception.code, 'CONFLICT')
+        self.assertEqual(path.read_bytes(), newer)
+
+    def test_replace_router_rejects_running_instance(self):
+        app = create_app(root=self.configs.root, password='', manage_runtime=False)
+        router = app.state.gateway.router
+        with patch.object(router.runtime, 'manager', return_value=SimpleNamespace(alive=True)):
+            with self.assertRaises(ApiError) as error:
+                router.dispatch('config.replace', {
+                    'instance': 'testpilot', 'revision': 'ignored', 'content': '{}',
+                })
+        self.assertEqual(error.exception.code, 'INSTANCE_RUNNING')
+
     def test_dorm_food_reserve_defaults_for_old_configs(self):
         from module.config.config_updater import ConfigUpdater
 
@@ -584,6 +666,29 @@ class SocketApiTests(unittest.TestCase):
                 self.assertGreater(len(parts), 1)
                 self.assertEqual(report, json.loads(b''.join(parts))['result'])
 
+    def test_idle_data_channel_releases_last_report(self):
+        import weakref
+
+        class Report(dict):
+            pass
+
+        released = threading.Event()
+
+        def statistics(_):
+            report = Report(rows=['x' * FRAME_BYTES])
+            weakref.finalize(report, released.set)
+            return report
+
+        methods = self.app.state.gateway.router.methods
+        with patch.dict(methods, {'statistics.report': replace(methods['statistics.report'], handler=statistics)}):
+            with self.client.websocket_connect('/api/v1/ws?channel=data') as data:
+                self.login(data)
+                data.send_json({'v': 1, 'type': 'request', 'id': 'report', 'method': 'statistics.report',
+                                'params': {'instance': 'testpilot'}})
+                while not data.receive_bytes()[0]:
+                    pass
+                self.assertTrue(released.wait(2), '空闲数据通道不应保留上一个响应对象')
+
     def test_data_channel_reassembles_upload_and_preserves_request_limit(self):
         import base64
 
@@ -624,6 +729,125 @@ class SocketApiTests(unittest.TestCase):
             result = self.call(ws, 'config.get', {'instance': 'testpilot', 'padding': content})
             self.assertEqual(result['error']['code'], 'INVALID_REQUEST')
             self.assertIn('1 MiB', result['error']['message'])
+
+    def test_second_socket_during_slow_update_with_one_worker_left(self):
+        gateway = self.app.state.gateway
+        entered, release, expired = threading.Event(), threading.Event(), threading.Event()
+
+        def slow_status(**kwargs):
+            entered.set()
+            if not release.wait(4):
+                expired.set()
+            return {'busy': False}
+
+        with self.client, patch('module.api.update_service.update_service.status', side_effect=slow_status), \
+                self.client.websocket_connect('/api/v1/ws') as first, \
+                self.client.websocket_connect('/api/v1/ws') as second:
+            self.login(first)
+            self.login(second)
+            # Model seven other busy workers on the same gateway.
+            gateway.workers = asyncio.Semaphore(1)
+            first.send_json({'v': 1, 'type': 'request', 'id': 'slow', 'method': 'updater.status', 'params': {}})
+            try:
+                self.assertTrue(entered.wait(2))
+                self.assertEqual('testpilot', self.call(second, 'instances.list')['result'][0]['name'])
+                self.assertTrue(self.call(second, 'system.ping')['result']['pong'])
+                self.assertFalse(expired.is_set(), 'second socket waited for remote probe')
+            finally:
+                release.set()
+            self.assertEqual('slow', first.receive_json()['id'])
+
+    def test_instance_list_under_worker_saturation(self):
+        gateway = self.app.state.gateway
+        with self.client, self.client.websocket_connect('/api/v1/ws') as ws:
+            self.login(ws)
+            gateway.workers = asyncio.Semaphore(0)
+            # Prevent a regression from hanging the suite indefinitely.
+            async def fallback():
+                await asyncio.sleep(3)
+                gateway.workers.release()
+
+            guard = self.client.portal.start_task_soon(fallback)
+            try:
+                self.assertTrue(self.call(ws, 'instances.list')['ok'])
+                self.assertFalse(guard.done())
+            finally:
+                guard.cancel()
+
+    def test_instance_snapshot_never_drains_manager_queue(self):
+        from module.runtime.setting import State
+        from module.runtime.process_manager import ProcessManager
+        from module.runtime.worker_events import WorkerResult
+
+        with patch.object(State, 'manager', Mock()):
+            manager = ProcessManager('testpilot')
+        manager.run_id = 'finished'
+        manager.exit_result = WorkerResult.MANUAL_STOP
+        manager._renderable_queue = Mock()
+        manager._renderable_queue.get_nowait.side_effect = AssertionError('unexpected IPC')
+        with patch.dict(ProcessManager._processes, {'testpilot': manager}), \
+                patch.object(manager, '_registered_pid', return_value=(None, True)), \
+                self.client.websocket_connect('/api/v1/ws') as ws:
+            self.login(ws)
+            reply = self.call(ws, 'instances.list')
+            self.assertTrue(reply['ok'], reply)
+            self.assertEqual('stopped', reply['result'][0]['status'])
+            manager._renderable_queue.get_nowait.assert_not_called()
+
+    def test_stalled_announcement_without_updates(self):
+        from module.api.announcement_service import AnnouncementService
+
+        entered, release, expired = threading.Event(), threading.Event(), threading.Event()
+
+        def slow_notice(**kwargs):
+            entered.set()
+            if not release.wait(3):
+                expired.set()
+            return {'announcementId': '1'}
+
+        with self.client, patch('module.api.announcement_service.announcement_service', AnnouncementService()), \
+                patch('module.base.api_client.ApiClient.get_announcement', side_effect=slow_notice) as fetch, \
+                self.client.websocket_connect('/api/v1/ws') as first, \
+                self.client.websocket_connect('/api/v1/ws') as second:
+            self.login(first)
+            self.login(second)
+            first.send_json({'v': 1, 'type': 'request', 'id': 'notice', 'method': 'announcement.get', 'params': {}})
+            try:
+                self.assertTrue(entered.wait(2))
+                self.assertTrue(self.call(second, 'announcement.get')['ok'])
+                for ws in (first, second):
+                    self.assertTrue(self.call(ws, 'instances.list')['ok'])
+                    self.assertTrue(self.call(ws, 'system.ping')['result']['pong'])
+                self.assertFalse(expired.is_set())
+                fetch.assert_called_once()
+            finally:
+                release.set()
+            self.assertEqual('notice', first.receive_json()['id'])
+
+    def test_stalled_update_does_not_block_same_socket(self):
+        import threading
+        entered, release = threading.Event(), threading.Event()
+
+        def slow_status(**kwargs):
+            entered.set()
+            release.wait(4)
+            return {'busy': False}
+
+        with patch('module.api.update_service.update_service.status', side_effect=slow_status), \
+                self.client.websocket_connect('/api/v1/ws') as ws:
+            self.login(ws)
+            ws.send_json({'v': 1, 'type': 'request', 'id': 'slow', 'method': 'updater.status', 'params': {}})
+            try:
+                self.assertTrue(entered.wait(2))
+                for method in ('system.ping', 'instances.list'):
+                    ws.send_json({'v': 1, 'type': 'request', 'id': method, 'method': method, 'params': {}})
+                    reply = ws.receive_json()
+                    self.assertEqual(method, reply['id'])
+                    self.assertTrue(reply['ok'])
+                self.assertEqual('UPDATE_BUSY', self.call(ws, 'updater.status')['error']['code'])
+            finally:
+                release.set()
+            self.assertEqual('slow', ws.receive_json()['id'])
 
     def test_update_methods_require_auth_and_validate_pagination(self):
         with self.client.websocket_connect('/api/v1/ws') as ws:

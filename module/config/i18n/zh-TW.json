@@ -655,6 +655,7 @@
       "DroidCast_raw": "DroidCast_raw",
       "nemu_ipc": "nemu_ipc",
       "ldopengl": "ldopengl",
+      "modavd": "ModAVD（共享記憶體）",
       "azurpilot_android": "AzurPilot Android 虛擬螢幕"
     },
     "ControlMethod": {
@@ -711,6 +712,7 @@
       "MuMuPlayer": "MuMu模擬器",
       "MuMuPlayerX": "MuMu模擬器X",
       "MuMuPlayer12": "MuMu模擬器12",
+      "ModAVD": "ModAVD",
       "MEmuPlayer": "逍遙模擬器",
       "BlueStacksAir": "BlueStacksAir",
       "MuMuPro": "MuMuPro",
@@ -722,7 +724,7 @@
     },
     "path": {
       "name": "模擬器安裝路徑",
-      "help": ""
+      "help": "ModAVD 可填安裝目錄或 ModAVD.exe 路徑，序號請填目標實例的 ADB 位址。"
     },
     "EnableRemoteSSH": {
       "name": "啟用遠端 SSH 管理",
@@ -1511,7 +1513,7 @@
     },
     "RetireMode": {
       "name": "選擇退役模式",
-      "help": "若選擇強化，強化材料不足時回退到一鍵退役",
+      "help": "強化素材不足時回退一鍵退役。國服三油強化可能消耗備用旗艦，建議傳統退役並核對稀有度。一鍵退役須在遊戲設定範圍，保留突破所需數量無法保全同名艦。預覽無法逐艘核實時停止。",
       "one_click_retire": "一鍵退役",
       "enhance": "強化",
       "old_retire": "傳統退役"
@@ -1609,7 +1611,7 @@
     },
     "KeepCommonCV": {
       "name": "強化時保留普通航母",
-      "help": "預設啟用。撈鑽任務啟用時，依該任務的普通航母設定取消選取強化素材中的白皮航母；僅剩 1 艘需要保留的航母時跳過目前艦船。停用後不保留推薦素材中的白皮航母，直接依正常流程強化。僅影響強化素材，不改變退役或船塢已滿的處理。"
+      "help": "預設啟用。撈鑽任務啟用時，依該任務的普通航母設定取消選取強化素材中的白皮航母；僅剩 1 艘需要保留的航母時跳過目前艦船。停用後不保留推薦素材中的白皮航母，直接依正常流程強化。僅影響強化素材，不改變退役或船塢已滿的處理。 國服三油另行核驗素材，此選項無法保證保留所有同名艦。"
     }
   },
   "OldRetire": {
@@ -1748,6 +1750,7 @@
       "event_20260813_cn": "沉溺於星光之城",
       "event_20260908_cn": "幽影迷城",
       "event_20261022_cn": "颶風與霧靄迴廊",
+      "event_20261216_cn": "To You My Hero",
       "raid_20200624": "特別演習埃塞克斯級(復刻)",
       "raid_20210708": "復刻穿越彼方的水線",
       "raid_20220127": "演習神秘事件調查",
@@ -2367,14 +2370,19 @@
     },
     "CommonCV": {
       "name": "指定旗艦航母",
-      "help": "",
+      "help": "國服三油普通模式只選空閒、未編隊且心情達標的 1 級普通航母。僅「按艦名搜尋」會輸入艦名，無須設常用；其他選項使用船塢篩選，「僅白鷹」會篩選白鷹陣營。強化可能消耗備用旗艦，建議傳統退役。",
       "custom": "自定義",
       "any": "任意",
       "eagle": "僅白鷹",
       "langley": "蘭利",
       "bogue": "博格",
       "ranger": "突擊者",
-      "hermes": "競技神"
+      "hermes": "競技神",
+      "name_search": "依艦名搜尋"
+    },
+    "FlagshipShipNames": {
+      "name": "旗艦艦名",
+      "help": "僅按艦名搜尋時填寫，每行一艘。國服三油支援 bogue、ranger、langley、hermes。其他任務或伺服器按遊戲顯示名稱填寫並先設常用。"
     },
     "CommonCVFilter": {
       "name": "自定義旗艦航母過濾器",
@@ -2396,7 +2404,12 @@
       "aulick_or_foote": "奧利克或富特",
       "cassin_or_downes": "卡辛或唐斯",
       "z20_or_z21": "Z20或Z21",
-      "DDG": "導驅"
+      "DDG": "導驅",
+      "name_search": "依艦名搜尋"
+    },
+    "VanguardShipNames": {
+      "name": "前排艦名",
+      "help": "每行填寫一個艦船名稱，須與目前伺服器遊戲內顯示名稱一致。目標艦船請先設為常用。"
     },
     "CommonDDFilter": {
       "name": "自定義前排過濾器",
@@ -2543,7 +2556,8 @@
       "event_20260625_cn": "美夢巡演奇秒夜",
       "event_20260813_cn": "沉溺於星光之城",
       "event_20260908_cn": "幽影迷城",
-      "event_20261022_cn": "颶風與霧靄迴廊"
+      "event_20261022_cn": "颶風與霧靄迴廊",
+      "event_20261216_cn": "To You My Hero"
     },
     "PtLimit": {
       "name": "活動PT達到 X 後停止",

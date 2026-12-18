@@ -28,7 +28,6 @@ from module.device.platform import Platform
 from module.device.screenshot import Screenshot
 from module.exception import (EmulatorNotRunningError, EmulatorOpBusy, GameLoggedInElsewhereError,
                               GameNotRunningError, GameStuckError, GameTooManyClickError, RequestHumanTakeover)
-from module.handler.assets import GET_MISSION
 from module.logger import logger
 
 
@@ -131,7 +130,7 @@ class Device(Screenshot, Control, AppControl, Input):
 
         if initialize_runtime:
             # 自动填充模拟器信息
-            if IS_WINDOWS and self.config.EmulatorInfo_Emulator == 'auto':
+            if IS_WINDOWS and (self.config.EmulatorInfo_Emulator == 'auto' or self.modavd_instance):
                 _ = self.emulator_instance
 
             # Mac 上提升运行中模拟器的优先级
@@ -172,7 +171,7 @@ class Device(Screenshot, Control, AppControl, Input):
     def _set_screenshot_interval_readonly(self):
         """按现有配置设置截图间隔，但不修正或写回配置。"""
         interval = self.config.Optimization_ScreenshotInterval
-        maximum = 0.2 if self.config.Emulator_ScreenshotMethod in ['nemu_ipc', 'ldopengl'] else 0.3
+        maximum = 0.2 if self.config.Emulator_ScreenshotMethod in ['nemu_ipc', 'ldopengl', 'modavd'] else 0.3
         interval = limit_in(interval, 0.001, maximum)
         if self.config.Emulator_ScreenshotMethod == 'scrcpy':
             interval = 0.1
@@ -217,12 +216,14 @@ class Device(Screenshot, Control, AppControl, Input):
             failures (int): 本次之前已连续失败几次，平台据此选取启动监视的
                 等待时长（越长越有耐心）；其它平台忽略。
         """
+        self.modavd_release()
         return self.platform.emulator_start(deep=deep, failures=failures)
 
     def emulator_stop(self):
         """
         停止模拟器，委托给平台特定实现。
         """
+        self.modavd_release()
         return self.platform.emulator_stop()
 
     def run_simple_screenshot_benchmark(self):
@@ -246,6 +247,11 @@ class Device(Screenshot, Control, AppControl, Input):
 
         准确率 100% 则选择 'gpu'，否则回退到 'cpu'。
         """
+        from module.runtime.setting import State
+
+        if State.worker_cpu_ocr:
+            # 低内存模式仅覆盖本轮 OCR 设备，不启动额外推理器或写回配置。
+            return
         logger.info('[设备-基准测试] 运行OCR设备基准测试')
         from module.daemon.ocr_benchmark import OcrBenchmark
         bench = OcrBenchmark(config=self.config, device=self)
@@ -270,6 +276,15 @@ class Device(Screenshot, Control, AppControl, Input):
             return
         if self.config.Emulator_ControlMethod == 'Hermit' and not self.is_vmos:
             raise RequestHumanTakeover('控制方式 Hermit 仅支持在 VMOS 虚拟机中使用')
+        if self.modavd_instance:
+            # 保留用户的通用后端设置，仅替换旧模拟器的专用接口。
+            if self.config.Emulator_ScreenshotMethod in ('nemu_ipc', 'ldopengl'):
+                method = 'modavd' if self.modavd_available() else 'ADB'
+                logger.warning(f'[设备-ModAVD] 旧模拟器截图方式不可用，本次使用 {method}')
+                self.config.override(Emulator_ScreenshotMethod=method)
+            if self.config.Emulator_ControlMethod == 'nemu_ipc':
+                logger.warning('[设备-ModAVD] MuMu 触控不可用，本次使用 MaaTouch')
+                self.config.override(Emulator_ControlMethod='MaaTouch')
         # 显式选择的后端由其自身初始化；只有选了 auto 才进行截图基准测试。
 
     LOGGED_IN_ELSEWHERE_AREA = (400, 290, 880, 400)
@@ -339,6 +354,8 @@ class Device(Screenshot, Control, AppControl, Input):
         if self.image is None or getattr(self.image, 'shape', (0, 0))[:2] != (720, 1280):
             return False
 
+        from module.handler.assets import GET_MISSION
+
         timer = self.__dict__.get('_logged_in_elsewhere_ocr_timer')
         if not GET_MISSION.match(self.image, offset=(30, 30)):
             if timer is not None:
@@ -386,6 +403,8 @@ class Device(Screenshot, Control, AppControl, Input):
         diff = (update.timestamp() - now.timestamp()) % 86400
         if threshold < diff < 86400 - threshold:
             return False
+
+        from module.handler.assets import GET_MISSION
 
         if GET_MISSION.match(self.image, offset=True):
             logger.info('[设备-委托] 夜间委托出现')
@@ -442,6 +461,7 @@ class Device(Screenshot, Control, AppControl, Input):
             self._scrcpy_server_stop()
         if self.config.Emulator_ScreenshotMethod == 'nemu_ipc':
             self.nemu_ipc_release()
+        self.modavd_release()
 
     def get_orientation(self):
         """获取屏幕方向，方向变化时触发底层控制回调。

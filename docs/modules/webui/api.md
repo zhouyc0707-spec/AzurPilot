@@ -262,7 +262,13 @@ stateDiagram-v2
 | authenticated | 可调用全部白名单方法、可订阅 |
 | closed | 收发任务全部回收后归还连接槽位（shield 保护，见第 12 节） |
 
+### 手动更新已停止实例的配置
+
+`config.replace` 接受实例名、读取时的版本和 JSON 内容。版本变化或实例运行中均拒绝覆盖。服务先将原始文件写入 `config/backup/` 并刷盘，再原子写入新配置。保留实例标识，忽略导入的 `_schedulerProgram`，独立程序仍按原值运行。新文件未包含的普通字段不会自动从旧配置继承。
+
 ### 更新操作状态（update_service）
+
+安卓与桌面共用 `updater.*` 接口，安卓宿主负责轮询，运行时跳过检查并保持现有状态。`updater.status` 支持 `localOnly`。更新探测使用独立线程，避免阻塞 WebSocket 心跳。
 
 模块级单例维护一个 `operation` 槽（None/'fetch'/'apply'），与 `updater.state`（0/1/'checking'/'failed'/'finish'/'start'/'wait'）合成对外的 `state`/`busy`/`canApply`/`canCancel` 视图。操作经 `Thread(daemon=True)` 后台执行，WS 请求只返回 `accepted`；fetch 与更新器共用 `_update_lock` 互斥，避免与定时检查交错。
 

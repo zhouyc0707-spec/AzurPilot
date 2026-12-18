@@ -81,6 +81,8 @@ bin/ocr_models/     # 模型文件（非代码）
 
 ## 5. 核心组件
 
+WebUI 的 `--low-memory` 让任务进程的本地 OCR 使用 CPU。`--low-memory-gpu-ocr` 为 Windows NVIDIA DirectML 选择低内存内核，可能增加推理时间。这两个启动选项互斥，不改写实例设置。只需要 ONNX 检测时独立加载检测模型。适配器保存缓存键，释放后再次访问同键使用新引擎。
+
 ### 识别器类选择指南
 
 | 类 | 默认 alphabet | 返回值 | 典型场景 |

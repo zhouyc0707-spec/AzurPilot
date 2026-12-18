@@ -13,6 +13,7 @@
 
 import gc
 import re
+import sys
 
 import module.config.server as server
 from module.base.decorator import cached_property, del_cached_property
@@ -66,8 +67,11 @@ class PreservedAssets:
             file='./module/handler/info_handler.py',
             regex=re.compile(r'\(([A-Z][A-Z0-9_]+),')
         )
-        # MAIN_CHECK 等价于 MAIN_GOTO_CAMPAIGN
-        # assets.add('MAIN_GOTO_CAMPAIGN')
+        # 页面标识也可能来自船坞、活动等模块，连续任务间保留已加载的导航模板。
+        assets |= get_assets_from_file(
+            file='./module/ui/page.py',
+            regex=re.compile(r'^\w+ = Page\(([A-Z][A-Z0-9_]+)\)')
+        )
         return assets
 
 
@@ -184,53 +188,8 @@ def release_resources(next_task=''):
     Args:
         next_task (str): 下一个任务名称。空字符串表示空闲状态。
     """
-    released_ocr_models = 0
-    from module.runtime.setting import State
-    if State.deploy_config.UseOcrServer:
-        if not next_task:
-            # 空闲时断开 OCR 服务器连接
-            from module.ocr.ocr import OCR_MODEL
-            try:
-                OCR_MODEL.close()
-            except AttributeError:
-                pass
-    else:
-        # 仅在使用实例内 OCR 时释放
-        from module.ocr.al_ocr import release_ocr_models
-        from module.ocr.ocr import OCR_MODEL
-        if 'Opsi' in next_task or 'commission' in next_task or next_task.startswith('Island'):
-            # 岛屿连续任务共用语言 OCR，避免每个模块重新加载；空闲仍全量释放。
-            models = []
-        elif next_task:
-            # 释放除 'azur_lane' 以外的 OCR 模型
-            models = ['azur_lane_jp', 'ppocr_v6', 'cnocr', 'jp', 'tw']
-        else:
-            models = ['azur_lane', 'azur_lane_jp', 'ppocr_v6', 'cnocr', 'jp', 'tw']
-        for model in models:
-            del_cached_property(OCR_MODEL, model)
+    released_ocr_models = _release_ocr_resources(next_task)
 
-        if models:
-            cache_model_names = {
-                'azur_lane': 'azur_lane',
-                'azur_lane_jp': 'azur_lane_jp',
-                'ppocr_v6': 'ppocr_v6',
-                'cnocr': 'cn',
-                'jp': 'jp',
-                'tw': 'tw',
-            }
-            cache_names = [cache_model_names[model] for model in models]
-            # 默认 OCR 实例会在连续任务间保留，可能仍持有检测模型；只有空闲时
-            # 所有语言模型均已释放，才能安全清理独立的 ``det`` 缓存。
-            if not next_task:
-                cache_names.append('det')
-            released_ocr_models = release_ocr_models(
-                names=cache_names
-            )
-
-    # 释放资源缓存
-    # module.ui 约有 80 个资源，占约 3MB
-    # Alas 总共约 800 个资源，但不会全部加载
-    # 模板图像占用更多，每个约 6MB
     for key, obj in Resource.instances.items():
         # 保留 UI 切换所需的资源
         if next_task and str(obj) in _preserved_assets.ui:
@@ -240,21 +199,43 @@ def release_resources(next_task=''):
         obj.resource_release()
 
     # 释放地图检测的缓存图像
-    from module.map_detection.utils_assets import ASSETS
-    attr_list = [
-        'ui_mask',
-        'ui_mask_os',
-        'ui_mask_stroke',
-        'ui_mask_in_map',
-        'ui_mask_os_in_map',
-        'tile_center_image',
-        'tile_corner_image',
-        'tile_corner_image_list'
-    ]
-    for attr in attr_list:
-        del_cached_property(ASSETS, attr)
+    map_assets = sys.modules.get('module.map_detection.utils_assets')
+    if map_assets is not None:
+        attr_list = [
+            'ui_mask',
+            'ui_mask_os',
+            'ui_mask_stroke',
+            'ui_mask_in_map',
+            'ui_mask_os_in_map',
+            'tile_center_image',
+            'tile_corner_image',
+            'tile_corner_image_list'
+        ]
+        for attr in attr_list:
+            del_cached_property(map_assets.ASSETS, attr)
 
     # NumPy/OpenCV 图像的引用计数会立即释放；只在全局 OCR 缓存已实际剔除时
     # 回收可能存在的 Python 循环引用，避免在截图和战斗循环中引入 GC 停顿。
     if released_ocr_models:
         gc.collect(2)
+
+
+def _release_ocr_resources(next_task):
+    """按任务释放已加载的适配器和引擎，避免空闲清理反向加载 OCR。"""
+    ocr = sys.modules.get('module.ocr.ocr')
+    models = getattr(ocr, 'OCR_MODEL', None)
+    close = getattr(models, 'close', None)
+    if callable(close):
+        if not next_task:
+            close()
+        return 0
+    if 'Opsi' in next_task or 'commission' in next_task.lower() or next_task.startswith('Island'):
+        return 0
+
+    names = ('azur_lane_jp', 'ppocr_v6', 'cn', 'jp', 'tw')
+    if models is not None:
+        for name in names if next_task else (*names, 'azur_lane'):
+            del_cached_property(models, 'cnocr' if name == 'cn' else name)
+
+    local = sys.modules.get('module.ocr.al_ocr')
+    return local.release_ocr_models(names=names if next_task else None) if local is not None else 0

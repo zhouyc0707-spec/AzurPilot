@@ -996,12 +996,17 @@ class TrainingIntegrationTests(unittest.TestCase):
         self.assertIsInstance(error.exception.__cause__, GameStuckError)
         self.assertEqual(old, self.config.cross_get(FULL_RECORD_PATH))
 
-    def test_recorded_reading_is_recovered_before_stage_navigation_even_after_disable(self):
+    def test_recover_recorded_reading_only_when_rotation_enabled_and_eligible(self):
         self.configure(level=False)
         with patch('module.campaign.fleet_training.FleetTrainingReader') as reader:
             recover_reading(self.runner, 'normal')
             reader.assert_not_called()
-            self.config.cross_set(TRAINING_PATH, {'reading': {'fleet': 1, 'slots': [4]}})
+            saved = {'reading': {'fleet': 1, 'slots': [4]}}
+            self.config.cross_set(TRAINING_PATH, saved)
+            recover_reading(self.runner, 'normal')
+            reader.assert_not_called()
+            self.assertEqual(self.config.cross_get(TRAINING_PATH), saved)
+            self.config.cross_set(LEVEL_PATH + '.Enabled', True)
             recover_reading(self.runner, 'normal')
             reader.return_value.recover_page.assert_called_once()
             reader.reset_mock()

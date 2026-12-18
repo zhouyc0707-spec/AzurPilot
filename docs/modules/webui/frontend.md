@@ -29,7 +29,7 @@
 
 「换装收藏统计」位于实例侧栏「茗喵证券交易所」下方，路径 `/i/:instance/skin-collection`。`pages/SkinCollection.tsx` 使用同源 iframe 加载 `public/skin-collection/index.html`，由 `InstancePageActivities` 懒加载并保留挂载，独立隔离原网页样式与脚本。页面只使用浏览器存储，各实例共享同一份收藏；不调用游戏或统计 API，不向服务端同步。旧文件页面需通过已有 JSON 导出、导入迁移。宿主隐藏或销毁 iframe 前派发 `azurpilot:collection-save`，同步提交原页防抖保存及查看状态，防止导航时丢失刚提交的记录。完整操作说明见 `frontend/README.md` 的「换装收藏统计」。
 
-Activity 恢复显示时由宿主派发 `azurpilot:collection-restore`，复用 `workspace.js` 的滚动恢复逻辑，等待文档、字体和布局就绪后回写各区域坐标。隐藏及恢复期间不采样滚动位置，旧恢复回调在再次隐藏或用户交互时取消，防止零坐标覆盖和迟到回跳；恢复不重新执行整页 `restoreWorkspace()`，因此保留当前筛选、详情和未提交输入。`frontend/e2e/skin-collection/mock.spec.ts` 用虚构长列表验证导航往返、回主页重建与实际像素位置。
+收藏页为公告同步状态预留一行高度，避免 iframe 重建时先按临时视口高度截断底部位置。Activity 恢复显示时由宿主派发 `azurpilot:collection-restore`，复用 `workspace.js` 的滚动恢复逻辑，等待文档、字体和布局就绪后回写各区域坐标。隐藏及恢复期间不采样滚动位置，旧恢复回调在再次隐藏或用户交互时取消，防止零坐标覆盖和迟到回跳；恢复不重新执行整页 `restoreWorkspace()`，因此保留当前筛选、详情和未提交输入。`frontend/e2e/skin-collection/mock.spec.ts` 用虚构长列表验证导航往返、回主页重建与实际像素位置。
 
 [资源管理](resource-management.md) 在所有主题均位于「资源统计」内的「资源趋势」旁边，路径为 `/i/:instance/statistics?view=management`；旧 `/resources` 链接统一自动跳转，不再保留一级资源管理入口。各主题的独立页通过分类标签或窄屏下拉框进入资源管理。旧版总览的内嵌统计始终显示本地定制板块。切换主题后保留当前资源管理视图。由 `pages/ResourceManagement.tsx` 与 `resources/` 提供 ECharts 桑基图、库存与收支明细。图节点支持资源与任务筛选，明细支持分页和完整区间 CSV 导出；原调度的石油自动控制使用现有配置事务接口保存。五种语言、窄屏和空数据状态均沿用控制台组件与主题。本地保留 `zh-MIAO` 的已保存偏好、原有字典与配置翻译；新增通用文案先继承简体中文，日期格式仍使用 `zh-CN`。
 

@@ -14,10 +14,12 @@ import {
   type RefObject,
 } from 'react'
 import type { LogEntry } from '../api/types'
+import { clearTokenCache } from './log-card-view/tokens'
 import {
   aggregateEntriesToCards,
   createAggregationCache,
   pruneMeasurements,
+  clearAggregationCache,
   type CardItem,
 } from './log-card-view/aggregate'
 import {
@@ -88,6 +90,8 @@ function renderCardItem(card: CardItem, search: string): ReactNode {
   }
 }
 
+let mountedCardViews = 0
+
 interface LogCardViewProps {
   entries: LogEntry[]
   search: string
@@ -103,6 +107,16 @@ export const LogCardView = memo(function LogCardView({
 }: LogCardViewProps) {
   const aggregation = useRef(createAggregationCache())
   const cards = useMemo(() => aggregateEntriesToCards(entries, aggregation.current), [entries])
+  // 各视图独立聚合，最后一个视图离开时释放共享的默认缓存与高亮节点。
+  useEffect(() => {
+    mountedCardViews++
+    return () => {
+      if (--mountedCardViews === 0) {
+        clearAggregationCache()
+        clearTokenCache()
+      }
+    }
+  }, [])
   const containerRef = useRef<HTMLDivElement>(null)
   const isVirtual = cards.length >= VIRTUAL_THRESHOLD
 

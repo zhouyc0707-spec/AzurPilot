@@ -141,6 +141,7 @@ class OpsiHazard1Leveling(CoinTaskMixin, OSMap):
             self.config,
             self.config.OpsiHazard1Leveling_DebugClip,
         ):
+            # 舰队模型可能挡住明石。先查出击舰队雷达，未解决再扫图、换队、挪舰队。
             self._solved_map_event = set()
             self._solved_fleet_mechanism = False
             self._question_unreachable = False
@@ -169,9 +170,12 @@ class OpsiHazard1Leveling(CoinTaskMixin, OSMap):
 
                 # 强制移动先查其余舰队雷达；挪队后的地图重扫由兜底内部完成，
                 # 返回后不再重扫，避免清完明石后重复进店。
-                if self._forced_move_enabled():
-                    if not self._solved_map_event:
-                        self._execute_fixed_patrol_scan(ExecuteFixedPatrolScan=True)
+                if not self._solved_map_event and self._forced_move_enabled():
+                    checked_primary = self._cl1_prechecked_primary == self.config.OpsiFleet_Fleet
+                    if self.clear_question_any_fleet(rescan=False, skip_primary=checked_primary):
+                        self.fleet_set(self.config.OpsiFleet_Fleet)
+                    else:
+                        self._execute_fixed_patrol_scan(ExecuteFixedPatrolScan=True, radar_checked=True)
 
                 self.handle_after_auto_search()
             finally:

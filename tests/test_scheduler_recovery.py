@@ -14,6 +14,7 @@ from module.exception import (
     EmulatorNotRunningError,
     EmulatorOpBusy,
     FleetManagementError,
+    FleetRotationBlocked,
     GameBugError,
     GameNotRunningError,
     GamePageUnknownError,
@@ -659,6 +660,20 @@ class TestSchedulerRecovery(unittest.TestCase):
                 runtime.task_finished.assert_called_once_with('Main', False)
                 self.assertFalse(script._watchdog_active)
                 self.assertEqual(script.failure_record['Main'], 2)
+
+    def test_blocked_rotation_preserves_evidence_and_stops_before_following_task(self):
+        script = self.make_script()
+        script.main = Mock(side_effect=FleetRotationBlocked('装备码预览未确认'))
+        runtime = Mock(mode='native')
+        script.__dict__['_program_runtime'] = runtime
+        self.assertIs(self.run_tasks(script, ['Main', 'Commission']), False)
+        runtime.task_finished.assert_called_once_with('Main', 'fleet_rotation_blocked')
+        self.assertTrue(script._fleet_management_failed)
+        script.save_error_log.assert_called_once_with()
+        script.commission.assert_not_called()
+        script._try_restart_emulator.assert_not_called()
+        script.config.task_delay.assert_not_called()
+        script.config.cross_set.assert_not_called()
 
     def test_fleet_management_failure_returns_false_and_resets_on_manual_next_run(self):
         script = self.make_script()

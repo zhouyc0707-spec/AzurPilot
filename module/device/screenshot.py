@@ -1,12 +1,11 @@
 """设备截图模块。
 
 管理所有截图捕获后端（ADB、ADB_nc、uiautomator2、aScreenCap、DroidCast、
-scrcpy、nemu_ipc、ldopengl），提供截图、分辨率校验、黑屏检测、截图保存等功能。
+scrcpy、nemu_ipc、ldopengl、modavd），提供截图、分辨率校验、黑屏检测、截图保存等功能。
 统一入口将已有截图投递至被动预览通道，编码由运行服务后台线程完成。
 """
 import os
 import time
-from collections import deque
 from PIL import Image
 from module.runtime.preview import publish
 
@@ -22,13 +21,15 @@ from module.device.method.azurpilot_android import AzurPilotAndroid
 from module.device.method.ascreencap import AScreenCap
 from module.device.method.droidcast import DroidCast
 from module.device.method.ldopengl import LDOpenGL
+from module.device.method.modavd import ModAVD
 from module.device.method.nemu_ipc import NemuIpc
 from module.device.method.scrcpy import Scrcpy
 from module.device.method.wsa import WSA
+from module.device.screenshot_history import ScreenshotHistory
 from module.exception import RequestHumanTakeover, ScriptError
 from module.logger import logger
 
-class Screenshot(AzurPilotAndroid, Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL):
+class Screenshot(AzurPilotAndroid, Adb, WSA, DroidCast, AScreenCap, Scrcpy, NemuIpc, LDOpenGL, ModAVD):
     """设备截图管理器。
 
     通过多重继承组合所有截图后端，根据用户配置的 Emulator_ScreenshotMethod
@@ -71,6 +72,7 @@ class Screenshot(AzurPilotAndroid, Adb, WSA, DroidCast, AScreenCap, Scrcpy, Nemu
             'scrcpy': self.screenshot_scrcpy,
             'nemu_ipc': self.screenshot_nemu_ipc,
             'ldopengl': self.screenshot_ldopengl,
+            'modavd': self.screenshot_modavd,
         }
 
     @cached_property
@@ -145,7 +147,7 @@ class Screenshot(AzurPilotAndroid, Adb, WSA, DroidCast, AScreenCap, Scrcpy, Nemu
         """
         image = cv2.resize(image, (1280, 720), interpolation=cv2.INTER_CUBIC)
         blur = cv2.GaussianBlur(image, (0, 0), sigmaX=1.0, sigmaY=1.0)
-        return cv2.addWeighted(image, 0.90, blur, 0.10, 0)
+        return cv2.addWeighted(image, 0.90, blur, 0.10, 0, dst=image)
 
     @property
     def has_cached_image(self):
@@ -188,7 +190,7 @@ class Screenshot(AzurPilotAndroid, Adb, WSA, DroidCast, AScreenCap, Scrcpy, Nemu
         队列长度由配置 Error_ScreenshotLength 控制，限制在 1~400 范围内。
 
         Returns:
-            deque: 存储 {'time': datetime, 'image': np.ndarray} 字典的队列。
+            ScreenshotHistory: 按原始像素提供历史截图，较旧的帧以无损格式保存。
         """
         try:
             length = int(self.config.Error_ScreenshotLength)
@@ -197,7 +199,7 @@ class Screenshot(AzurPilotAndroid, Adb, WSA, DroidCast, AScreenCap, Scrcpy, Nemu
             raise RequestHumanTakeover
         # 限制在 1~400 范围内
         length = max(1, min(length, 400))
-        return deque(maxlen=length)
+        return ScreenshotHistory(maxlen=length)
 
     def save_screenshot(self, genre='items', interval=None, to_base_folder=False):
         """将当前截图保存到 DropRecord_SaveFolder 下的分类目录。
@@ -259,7 +261,7 @@ class Screenshot(AzurPilotAndroid, Adb, WSA, DroidCast, AScreenCap, Scrcpy, Nemu
                 logger.warning(f'[设备-截图] Optimization.ScreenshotInterval {origin} 修正为 {interval}')
                 self.config.Optimization_ScreenshotInterval = interval
             # 允许 nemu_ipc 使用更低的默认值
-            if self.config.Emulator_ScreenshotMethod in ['nemu_ipc', 'ldopengl']:
+            if self.config.Emulator_ScreenshotMethod in ['nemu_ipc', 'ldopengl', 'modavd']:
                 interval = limit_in(origin, 0.001, 0.2)
         elif interval == 'combat':
             origin = self.config.Optimization_CombatScreenshotInterval
