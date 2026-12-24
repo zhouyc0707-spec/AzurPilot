@@ -3,7 +3,8 @@
   'use strict';
   const $ = id => document.getElementById(id);
   const ui = { status: 'all', rarity: '', sort: 'updated', view: 'collection' };
-  let preservedArchiveOrder = null;
+  let archiveOrder = [];
+  let preserveArchiveOrder = false;
   let archiveOrderContext = null;
   let archiveProgress = new Map();
   let toastTimer;
@@ -30,7 +31,8 @@
     return JSON.stringify([parseInt(c.collected, 10) || 0, parseInt(c.shareableSkinCount, 10) || 0]);
   }
   function resetArchiveOrder() {
-    preservedArchiveOrder = null;
+    archiveOrder = [];
+    preserveArchiveOrder = false;
     archiveOrderContext = null;
     archiveProgress.clear();
   }
@@ -48,9 +50,7 @@
       next.set(c.id, {progress, updated, sortTime});
       if (edited) quantityChanged = true;
     }
-    if (ui.sort !== 'updated' && quantityChanged) {
-      preservedArchiveOrder = [...characterList.querySelectorAll('.character-row')].map(row => row.dataset.id);
-    }
+    if (ui.sort !== 'updated' && quantityChanged) preserveArchiveOrder = true;
     archiveProgress = next;
     archiveOrderContext = orderContext;
   }
@@ -70,7 +70,7 @@
     rememberScrollPositions();
     const state = {
       version: 1, view: ui.view,
-      archive: { search: searchInput.value, status: ui.status, rarity: ui.rarity, sort: ui.sort, acquisition: currentCharacterAcquisitionFilter, order: preservedArchiveOrder,
+      archive: { search: searchInput.value, status: ui.status, rarity: ui.rarity, sort: ui.sort, acquisition: currentCharacterAcquisitionFilter, order: preserveArchiveOrder ? archiveOrder : null,
         recentProgress: ui.sort === 'updated' ? Object.fromEntries([...archiveProgress].filter(([, row]) => row.sortTime !== row.updated)) : {} },
       pending: { search: $('incomplete-search').value, rarity: currentRarityFilter, acquisition: currentAcquisitionFilter, hideUnavailable },
       selectedCharacterId: currentCharacterId, drawerOpen,
@@ -251,11 +251,12 @@
       }
       return sortTimes.get(b.id) - sortTimes.get(a.id) || a.name.localeCompare(b.name, 'zh-CN');
     });
-    if (preservedArchiveOrder) {
-      const ranks = new Map(preservedArchiveOrder.map((id, index) => [id, index]));
+    if (preserveArchiveOrder) {
+      const ranks = new Map(archiveOrder.map((id, index) => [id, index]));
       results.sort((a,b) => (ranks.get(a.id) ?? Number.MAX_SAFE_INTEGER) - (ranks.get(b.id) ?? Number.MAX_SAFE_INTEGER));
-      preservedArchiveOrder = results.map(c => c.id);
     }
+    // 保存沉底前的排序，取消拥有或降低数量时能回到原来的位置。
+    if (ui.sort !== 'updated') archiveOrder = results.map(c => c.id);
     $('result-count').textContent = `${results.length} / ${characters.length} 位`;
     const conditions = [];
     if(currentCharacterAcquisitionFilter) conditions.push(currentCharacterAcquisitionFilter);
@@ -273,6 +274,7 @@
       characterList.append(empty); return;
     }
     const fragment = document.createDocumentFragment();
+    const completedRows = document.createDocumentFragment();
     for (const c of results) {
       const list = getSkinsByCharacter(c.id), owned = list.filter(s => s.owned).length;
       const total = getTargetCount(c), current = getEffectiveCollected(c);
@@ -285,9 +287,12 @@
       row.innerHTML = `<div class="character-row-top"><div class="character-identity"><span class="character-name">${escapeHtml(c.name)}</span><span class="rarity-tag rarity-${knownRarity}">${escapeHtml(getRarityText(c.rarity))}</span></div><span class="row-progress ${complete ? 'complete' : shared ? 'shared' : ''}" title="${complete ? '独立完成' : shared ? '共享达标' : '当前收集 / 目标'}"><i class="fa ${complete ? 'fa-check-circle' : shared ? 'fa-adjust' : 'fa-circle-o'}"></i>${current}<small> / ${total}</small></span></div><div class="character-row-bottom"><span class="row-tags">${tags.length ? tags.map(t => `<span>${escapeHtml(t)}</span>`).join('') : '尚未填写获取方式'}</span><span class="row-skins">换装 ${owned} / ${list.length} <i class="fa fa-angle-right"></i></span></div><div class="row-meter"><span style="width:${total ? Math.min(100,current / total * 100) : 100}%"></span></div>`;
       row.title = tags.join(' · ');
       row.onclick = () => showCharacterDetail(c.id, window.matchMedia('(max-width:680px)').matches);
-      fragment.append(row);
+      const allOwned = list.length > 0 && owned === list.length;
+      if (current >= total && allOwned) completedRows.append(row);
+      else fragment.append(row);
     }
-    characterList.append(fragment); characterList.scrollTop = scrollTop;
+    characterList.append(fragment, completedRows);
+    characterList.scrollTop = scrollTop;
   };
 
   const originalShowDetail = showCharacterDetail;
@@ -438,7 +443,10 @@
     Object.assign(ui, { view: saved.view, status: saved.archive.status, rarity: saved.archive.rarity, sort: saved.archive.sort });
     // 旧版的最近更新行序没有换装时间，首次打开时按现有收藏重新计算。
     if (ui.sort === 'updated') archiveProgress = new Map(saved.archive.recentProgress);
-    else preservedArchiveOrder = saved.archive.order;
+    else if (saved.archive.order) {
+      archiveOrder = saved.archive.order;
+      preserveArchiveOrder = true;
+    }
     searchInput.value = saved.archive.search;
     $('status-select').value = ui.status;
     $('archive-rarity').value = ui.rarity;

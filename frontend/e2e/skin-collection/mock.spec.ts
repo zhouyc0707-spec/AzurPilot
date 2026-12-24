@@ -466,6 +466,63 @@ for (const sort of ['name', 'updated']) {
   })
 }
 
+for (const sort of ['updated', 'name', 'remaining']) {
+  test(`角色档案仅将数量达标且换装全拥有的角色沉底（${sort}）`, async ({page}) => {
+    let updates: typeof announcementEntries = []
+    const errors = await prepare(page, sort === 'name' ? 'light' : 'legacy-light')
+    await mockAnnouncements(page, () => updates)
+    const characters = ['A', 'B', 'C', 'D', 'E'].map((id, i) => ({
+      id, name: '角色' + id, rarity: 'elite', acquisition: '活动', customTargetCount: 2,
+      collected: ['1', '2', '1', '3', '3'][i], shareableSkinCount: id === 'C' ? '1' : '0',
+      updatedAt: '2026-01-0' + (5 - i) + 'T00:00:00Z',
+    }))
+    const skins = ['A', 'B', 'B', 'C', 'E'].map((characterId, i) => ({
+      characterId, id: 'skin_' + i, name: '换装' + i, owned: i !== 2, acquisition: '活动',
+    }))
+    await page.addInitScript(({characters, skins}) => {
+      if (localStorage.getItem('azurLaneCharacters') !== null) return
+      localStorage.setItem('azurLaneCharacters', JSON.stringify(characters))
+      localStorage.setItem('azurLaneSkins', JSON.stringify(skins))
+    }, {characters, skins})
+    await page.goto('/#/i/demo-main/skin-collection')
+    const frame = tracker(page)
+    const names = frame.locator('#character-list .character-name')
+    const count = frame.locator('#collection-progress-container input')
+    const expectOrder = (order: string) => expect(names).toHaveText([...order].map(id => '角色' + id))
+    await frame.locator('#sort-select').selectOption(sort)
+    // A 数量不足，B 还缺一件，D 无换装记录。C 共享达标，E 超出目标。
+    await expectOrder('ABDCE')
+    await frame.locator('#character-list [data-id="A"]').click()
+    await count.fill('2')
+    await count.dispatchEvent('change')
+    await expectOrder('BDACE')
+    await expect(frame.locator('#detail-name')).toHaveText('角色A')
+    await page.reload()
+    await expectOrder('BDACE')
+    await count.fill('1')
+    await count.dispatchEvent('change')
+    await expectOrder('ABDCE')
+
+    await frame.locator('#character-list [data-id="B"]').click()
+    const lastSkin = frame.locator('#skins-list > div').filter({hasText: '换装2'})
+    await lastSkin.locator('h4').click()
+    await expectOrder(sort === 'remaining' ? 'ADCBE' : 'ADBCE')
+    await lastSkin.getByRole('checkbox').uncheck()
+    await expectOrder('ABDCE')
+    await frame.locator('#undo-btn').click()
+    await expectOrder(sort === 'remaining' ? 'ADCBE' : 'ADBCE')
+    await frame.locator('#redo-btn').click()
+    await expectOrder('ABDCE')
+
+    if (sort === 'updated') {
+      updates = [{...announcementEntries[0], name: '角色E', aliases: []}]
+      await revisitCollection(page)
+      await expectOrder('EABDC')
+    }
+    expect(errors).toEqual([])
+  })
+}
+
 test('最近更新把本次公告新增换装的角色排在顶部，数量编辑与重复同步保留顺序', async ({page}) => {
   let updates: typeof announcementEntries = []
   await mockAnnouncements(page, () => updates)
