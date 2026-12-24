@@ -6,7 +6,7 @@ import time
 import unittest
 from datetime import datetime
 from pathlib import Path
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 from module.api.skin_collection_service import (
     CN, SEED_ID, SEED_TOPIC, SINCE, SkinCollectionService, _candidates, _maintenance_at,
@@ -82,6 +82,76 @@ class SkinCollectionTests(unittest.TestCase):
         self.assertEqual(entries['新角色丁']['rarity'], 'elite')
         self.assertEqual(entries['新角色乙']['skins'], [{'name': '活动礼服', 'acquisition': '活动赠送'}])
         self.assertEqual(entries['新角色丁']['skins'], [{'name': '旧日礼服', 'acquisition': '限时返场'}])
+
+    def test_cruise_reward_extracts_the_ship_and_matches_compact_submarine_name(self):
+        body = '''7.开启新一期「世界巡游」活动
+购买后可立刻获得1500「巡游点数」，达到指定进度时可领取包含优可可洛换装「小恶魔女仆的限定芭菲」、钻石在内的特许巡游奖励；
+8.活动任务
+完成后可获得包含「测试舰」的换装「测试礼服」及其他奖励。'''
+        self.assertEqual([(c['name'], c['skins']) for c in _candidates(body)], [
+            ('优可可洛', [{'name': '小恶魔女仆的限定芭菲', 'acquisition': '世界巡游'}]),
+            ('测试舰', [{'name': '测试礼服', 'acquisition': '活动赠送'}]),
+        ])
+        data = self.service._data
+        data['documents'][SEED_ID] = document(BODY.split('1.开启')[0] + body.split('8.活动')[0])
+        with patch.object(self.service, '_wiki', return_value=metadata('U-556')):
+            self.service._merge(data)
+        self.assertEqual(data['entries'][0]['name'], 'U-556')
+        self.assertIn('U556', data['entries'][0]['aliases'])
+        self.assertNotIn('U556·META', data['entries'][0]['aliases'])
+
+    def test_missing_redirects_use_unique_harmony_fields_and_retry_unresolved_names(self):
+        body = BODY.split('1.开启')[0] + '''1.换装商店限时上架以下换装：
+◆重返上架◆
+獭-「不会消失的换装魔法」
+伯莎-「求助时间到！」
+重名-「待查」
+未知-「测试」'''
+        data = self.service._data
+        data['documents'][SEED_ID] = document(body)
+        data['pendingNames'] = ['獭', '伯莎', '重名', '未知']
+        data['entries'] = [dict(metadata('渡良濑'), acquisition='建造', skins=[])]
+
+        def row(name, alias, rarity):
+            return {'printouts': {'名称': [name], '和谐名': [alias], '稀有度': [rarity]}}
+
+        rows = {
+            '渡良濑': row('渡良濑', '獭', '超稀有'),
+            'Z11': row('Z11', '伯莎', '精锐'),
+            '舰甲': row('舰甲', '重名', '超稀有'),
+            '舰乙': row('舰乙', '重名', '超稀有'),
+        }
+        queries = []
+
+        def respond(url, *, params, **kwargs):
+            if params['action'] == 'parse':
+                payload = {'error': {'code': 'missingtitle'}}
+            else:
+                self.assertEqual(params['action'], 'ask')
+                queries.append(params['query'])
+                payload = {'query': {'results': rows}}
+            response = Mock()
+            response.json.return_value = payload
+            return response
+
+        with patch('module.api.skin_collection_service.http.get', side_effect=respond):
+            self.service._merge(data)
+            self.assertEqual(len(queries), 1)
+            self.assertEqual(set(data['pendingNames']), {'重名', '未知'})
+            self.assertEqual([e['name'] for e in data['entries']], ['渡良濑', 'Z11'])
+            self.assertIn('獭', data['entries'][0]['aliases'])
+            self.assertEqual(data['entries'][0]['acquisition'], '建造')
+            self.assertEqual(data['entries'][1]['rarity'], 'elite')
+            self.assertIn('伯莎', data['entries'][1]['aliases'])
+            self.assertEqual(data['entries'][1]['skins'], [{'name': '求助时间到！', 'acquisition': '限时返场'}])
+            del rows['舰乙']
+            rows['舰丙'] = row('舰丙', '未知', '精锐')
+            self.service._merge(data)
+            self.service._merge(data)
+        self.assertEqual(data['pendingNames'], [])
+        self.assertEqual(len(queries), 2)
+        self.assertEqual(len(data['entries']), 4)
+        self.assertEqual(sum(len(e['skins']) for e in data['entries']), 4)
 
     def test_shop_subheadings_preserve_new_and_returning_listings(self):
         body = """3.换装商店限时上架以下换装：

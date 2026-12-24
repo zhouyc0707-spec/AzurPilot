@@ -18,6 +18,7 @@ SINCE = datetime(2026, 11, 12, tzinfo=CN)
 SEED_ID = '869277954591424622'
 SEED_TOPIC = '55020313'
 TAP_API = 'https://www.taptap.cn/webapiv2/'
+WIKI_API = 'https://wiki.biligame.com/blhx/api.php'
 TAP_UA = 'V=1&PN=WebApp&VN=0.1.0&LANG=zh_CN&PLT=PC'
 RARITIES = {'UR': 'ultra_rare', 'DR': 'ultra_rare', 'SSR': 'super_rare', 'SR': 'elite',
             'R': 'rare', 'N': 'common', '海上传奇': 'ultra_rare', '决战方案': 'ultra_rare',
@@ -111,11 +112,10 @@ def _candidates(body):
                                      + RARITY_PATTERN + r')[）)]', line):
                 add(match.group(1), RARITIES[match.group(2)],
                     '常驻建造' if '常驻' in section or '常驻' in line else acquisition)
-        # 免费活动换装同样要求角色名和换装名在同一句中明确出现。
-        if re.search(r'获得|领取|兑换', line):
-            for match in re.finditer(r'(?:获得|领取|兑换)\s*「?([^「」]+?)」?的?换装「([^」]+)」', line):
-                add(match.group(1), acquisition='联动活动' if collab else '',
-                    skin={'name': match.group(2), 'acquisition': '活动赠送'})
+        # “可领取包含某舰换装……”中的“包含”属于奖励说明，不能带入舰名。
+        for match in re.finditer(r'(?:获得|领取|兑换)\s*(?:包含|含有)?\s*「?([^「」，、；。]+?)」?的?换装「([^」]+)」', line):
+            add(match.group(1), acquisition='联动活动' if collab else '',
+                skin={'name': match.group(2), 'acquisition': '世界巡游' if '世界巡游' in section else '活动赠送'})
     return list(result.values())
 
 
@@ -157,6 +157,8 @@ class SkinCollectionService:
             'User-Agent': http.BROWSER_USER_AGENT, 'Referer': 'https://www.taptap.cn/app/31597/topic?type=official'})
         response.raise_for_status()
         payload = response.json()
+        if params.get('action') == 'parse' and payload.get('error', {}).get('code') == 'missingtitle':
+            return None
         if payload.get('success') is False or 'error' in payload:
             raise ValueError('公告或舰船资料接口未返回有效数据')
         return payload
@@ -232,9 +234,11 @@ class SkinCollectionService:
 
     def _wiki(self, name):
         # 斜杠是 MediaWiki 子页面分隔符，国服图鉴标题使用全角斜杠。
-        data = self._request('https://wiki.biligame.com/blhx/api.php', {
+        data = self._request(WIKI_API, {
             'action': 'parse', 'page': name.replace('/', '／'), 'prop': 'wikitext', 'format': 'json',
             'redirects': 1})
+        if data is None:
+            return None
         text = data['parse']['wikitext']['*']
         start = re.search(r'\{\{\s*舰娘图鉴\s*\n', text)
         if not start:
@@ -259,11 +263,42 @@ class SkinCollectionService:
                 aliases.append(value)
         return {'name': canonical, 'rarity': rarity, 'aliases': list(dict.fromkeys(aliases))}
 
+    def _wiki_harmony_index(self):
+        """部分国服别名没有独立词条，只能用图鉴的和谐名字段反查。"""
+        index = {}
+        offset = 0
+        while True:
+            data = self._request(WIKI_API, {
+                'action': 'ask', 'format': 'json',
+                'query': f'[[和谐名::+]]|?和谐名|?名称|?稀有度|limit=500|offset={offset}'})
+            for row in data['query']['results'].values():
+                fields = row['printouts']
+                names, rarities = fields.get('名称', []), fields.get('稀有度', [])
+                for alias in fields.get('和谐名', []):
+                    key = _key(alias)
+                    # 同一和谐名可能对应不同舰种，不能按返回顺序选第一艘。
+                    if key in index or len(names) != 1 or len(rarities) != 1:
+                        index[key] = None
+                        continue
+                    canonical = names[0].strip()
+                    rarity = RARITIES.get(rarities[0].strip())
+                    if not canonical or not rarity or re.search(r'[<>{}\[\]]', canonical):
+                        index[key] = None
+                        continue
+                    index[key] = {'name': canonical, 'rarity': rarity, 'aliases': [alias, canonical]}
+            following = data.get('query-continue-offset')
+            if following is None:
+                return index
+            if int(following) <= offset:
+                raise ValueError('图鉴和谐名分页没有前进')
+            offset = int(following)
+
     def _merge(self, data):
         catalog = self._catalog()
         entries = data['entries']
         known = {_key(alias): entry for entry in entries for alias in [entry['name'], *entry['aliases']]}
         pending = set()
+        harmony_index = None
         for mid, doc in sorted(data['documents'].items(), key=lambda item: item[1]['published']):
             at = _maintenance_at(doc['title'], _plain(doc['body']), doc['published'])
             if at is None or at < SINCE:
@@ -276,7 +311,15 @@ class SkinCollectionService:
                     try:
                         wiki = self._wiki(name)
                     except Exception:
-                        wiki = None
+                        pending.add(name)
+                        continue
+                    if not wiki:
+                        if harmony_index is None:
+                            try:
+                                harmony_index = self._wiki_harmony_index()
+                            except Exception:
+                                harmony_index = {}
+                        wiki = harmony_index.get(_key(name))
                     # 稀有度已知并不代表公告使用了正式舰名；未核验别名时暂缓输出。
                     if not wiki:
                         pending.add(name)
@@ -284,12 +327,14 @@ class SkinCollectionService:
                     # 国服公告可能用和谐名；跟随重定向取得原名后，再匹配本地舰船资料。
                     metadata = catalog.get(_key(wiki['name'])) or metadata
                     rarity = ((metadata or {}).get('rarity') or candidate['rarity']
-                              or (wiki or {}).get('rarity'))
+                              or wiki.get('rarity'))
                     if not rarity:
                         pending.add(name)
                         continue
-                    canonical = (wiki or metadata or {}).get('name', name)
-                    aliases = list(dict.fromkeys([name, canonical, *wiki.get('aliases', []),
+                    canonical = wiki['name']
+                    # 旧档案中潜艇编号也有 U556 这样的连写形式。
+                    compact = [canonical.replace('-', '')] if re.fullmatch(r'U-\d+', canonical) else []
+                    aliases = list(dict.fromkeys([name, canonical, *compact, *wiki.get('aliases', []),
                                                   *(metadata or {}).get('aliases', [])]))
                     entry = next((known[_key(alias)] for alias in aliases if _key(alias) in known), None)
                     if entry is None:
